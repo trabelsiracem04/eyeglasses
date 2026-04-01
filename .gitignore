@@ -1,0 +1,29 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+.venv*/
+venv/
+
+# Local editor/project settings
+.vscode/
+
+# Dataset and model artifacts
+data/
+checkpoints/
+*.pt
+*.pth
+*.h5
+*.onnx
+
+# Generated images and debug artifacts
+*.png
+*.jpg
+*.jpeg
+*.pdb
+
+# OS cruft
+.DS_Store
+Thumbs.db
