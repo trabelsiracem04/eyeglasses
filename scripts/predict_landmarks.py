@@ -63,7 +63,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Predict landmarks on one image")
     parser.add_argument("--image", type=str, required=True, help="Path to input image")
     parser.add_argument("--config", type=str, default="configs/training_config.yaml", help="Path to config")
-    parser.add_argument("--checkpoint", type=str, default="checkpoints/best_model.pth", help="Path to model checkpoint")
+    parser.add_argument("--checkpoint", type=str, default="checkpoints/checkpoint_epoch_010.pth", help="Path to model checkpoint")
     parser.add_argument("--output", type=str, default="prediction_result.png", help="Path for output image")
     args = parser.parse_args()
 

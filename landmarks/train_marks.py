@@ -89,10 +89,11 @@ def train_model(config_path):
     # Create model
     print("\nCreating model...")
     model, _ = create_model(device=device, num_landmarks=config['model']['num_landmarks'])
-    num_params = count_parameters(model)
+    num_trainable = count_parameters(model)
+    num_total = sum(p.numel() for p in model.parameters())
     print(f"Model created: LandmarkDetectionNet")
-    print(f"Total parameters: {num_params:,}")
-    print(f"Trainable parameters: {num_params:,}")
+    print(f"Total parameters: {num_total:,}")
+    print(f"Trainable parameters: {num_trainable:,}")
     
     # Create trainer
     print("\nInitializing trainer...")
@@ -100,9 +101,16 @@ def train_model(config_path):
         model=model,
         device=device,
         config={
-            'learning_rate': config['training']['learning_rate'],
+            'learning_rate': config['training'].get('learning_rate', 1e-3),
             'weight_decay': config['training']['weight_decay'],
-            'checkpoint_dir': config['checkpoint']['save_dir']
+            'checkpoint_dir': config['checkpoint']['save_dir'],
+            'heatmap_sigma': config['training'].get('heatmap_sigma', 1.5),
+            'heatmap_loss_weight': config['training'].get('heatmap_loss_weight', 1.0),
+            'coord_loss_weight': config['training'].get('coord_loss_weight', 0.25),
+            'grad_clip_norm': config['training'].get('grad_clip_norm', 1.0),
+            'pck_threshold': config['training'].get('pck_threshold', 0.05),
+            'mixed_precision': config['training'].get('mixed_precision', True),
+            'stages': config['training'].get('stages'),
         }
     )
     

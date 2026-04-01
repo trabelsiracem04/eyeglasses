@@ -1,0 +1,279 @@
+================================================================================
+GLASSES PIPELINE - HOW TO TEST
+================================================================================
+
+FASTEST WAY (30 seconds):
+  python quick_test.py
+  
+  Expected: Green circles on detected face marking 5 landmarks
+
+================================================================================
+TESTING OPTIONS (Choose Your Level)
+================================================================================
+
+LEVEL 1: QUICK (One Command)
+  Run: python quick_test.py
+  
+  What it does:
+    - Checks files exist
+    - Loads image
+    - Initializes pipeline
+    - Runs inference
+    - Validates output
+    - Creates visualization
+    
+  Time: 15 seconds
+  Output: quick_test_result.png
+
+================================================================================
+
+LEVEL 2: COMMAND-LINE (CLI)
+  Run: python scripts/run_pipeline.py --image <image_path>
+  
+  Examples:
+    # Test on dataset
+    python scripts/run_pipeline.py --image "data/celebA_dataset/img_align_celeba/img_align_celeba/000001.jpg"
+    
+    # Test your photo
+    python scripts/run_pipeline.py --image "my_photo.jpg"
+    
+    # Force CPU
+    python scripts/run_pipeline.py --image "my_photo.jpg" --device cpu
+    
+    # Force GPU
+    python scripts/run_pipeline.py --image "my_photo.jpg" --device cuda
+    
+    # Custom output
+    python scripts/run_pipeline.py --image "my_photo.jpg" --output "my_result.png"
+  
+  Time: 1-2 seconds per image
+  Output: Annotated PNG with landmarks
+
+================================================================================
+
+LEVEL 3: PYTHON SCRIPTS (Programmatic)
+  
+  Test 1 - Basic Example:
+    python test_pipeline_basic.py
+    
+    What: Single image pipeline test
+    Time: 5-10 seconds
+    Output: test_basic.png
+
+  Test 2 - Batch Processing:
+    mkdir results
+    python test_pipeline_batch.py
+    
+    What: Tests first 5 images
+    Time: 10-30 seconds
+    Output: results/batch_*.png
+
+  Test 3 - Performance Benchmark:
+    python test_pipeline_benchmark.py
+    
+    What: Runs 10 images, measures speed
+    Time: 20-60 seconds
+    Output: Console performance report
+
+  Test 4 - Error Handling:
+    python test_pipeline_errors.py
+    
+    What: Tests None, empty, invalid inputs
+    Time: 5 seconds
+    Output: Console error test results
+
+================================================================================
+
+LEVEL 4: UNIT TESTS (Professional)
+  
+  Setup:
+    pip install pytest
+  
+  Run:
+    pytest tests/test_pipeline.py -v
+    
+  What: Full automated test suite
+  Tests:
+    OK Initialization
+    OK Valid inference
+    OK None input handling
+    OK Empty image handling
+    OK Boundary conditions
+    OK Visualization output
+  
+  Time: 10-20 seconds
+
+================================================================================
+
+LEVEL 5: GALLERY GENERATION (Visual Inspection)
+  
+  Run: python test_generate_gallery.py
+  
+  What: Creates result_001.png through result_010.png
+  Then: Open results/gallery folder and view images
+  
+  Time: 30-60 seconds
+  Output: 10 annotated images in results/gallery/
+
+================================================================================
+RECOMMENDED WORKFLOW
+================================================================================
+
+First Time Setup:
+  1. python quick_test.py          <- Verify it works
+  2. python scripts/run_pipeline.py --image "data/celebA_dataset/img_align_celeba/img_align_celeba/000002.jpg"
+  3. Open the PNG file to verify landmarks look correct
+
+Test Your Photos:
+  python scripts/run_pipeline.py --image path/to/your/photo.jpg
+  python scripts/run_pipeline.py --image photo2.jpg
+  python scripts/run_pipeline.py --image photo3.jpg
+
+Performance Testing:
+  python test_pipeline_benchmark.py
+
+Full Test Suite:
+  pytest tests/test_pipeline.py -v
+
+================================================================================
+EXPECTED OUTPUTS
+================================================================================
+
+GOOD - Console shows:
+  [OK] Image loaded: (height, width, 3)
+  [OK] Pipeline initialized
+  [OK] Landmarks detected!
+  Detected Landmarks (in original image coordinates):
+  L-Eye     : (  80.73,  123.87)
+  R-Eye     : (  97.69,  124.96)
+  Nose      : (  85.41,  135.89)
+  L-Mouth   : (  80.71,  142.61)
+  R-Mouth   : (  94.84,  143.68)
+  [OK] Visualization saved
+
+GOOD - Output PNG shows:
+  - Detected face with green circles at landmarks
+  - Labels (L-Eye, R-Eye, Nose, L-Mouth, R-Mouth)
+  - Clear, readable positioning
+
+BAD - Error messages:
+  - "No face detected" -> Image has no clear frontal face
+  - "Module not found" -> Run from project root
+  - "File not found" -> Check image path
+  - Out of bounds coordinates -> Should not happen, report bug
+
+================================================================================
+QUICK REFERENCE
+================================================================================
+
+MOST COMMON TESTS:
+
+Test 1 - Verification (First Time):
+  python quick_test.py
+
+Test 2 - Your Photo:
+  python scripts/run_pipeline.py --image my_photo.jpg
+
+Test 3 - Multiple Photos:
+  mkdir results
+  python test_pipeline_batch.py
+
+Test 4 - Performance:
+  python test_pipeline_benchmark.py
+
+Test 5 - Unit Tests:
+  pip install pytest
+  pytest tests/test_pipeline.py -v
+
+================================================================================
+FILE LOCATIONS
+================================================================================
+
+Main Script:
+  C:\Users\USER\Desktop\glasses_ai\scripts\run_pipeline.py
+
+Quick Test:
+  C:\Users\USER\Desktop\glasses_ai\quick_test.py
+
+Pipeline Implementation:
+  C:\Users\USER\Desktop\glasses_ai\app\pipeline.py
+
+Sample Images:
+  C:\Users\USER\Desktop\glasses_ai\data\celebA_dataset\img_align_celeba\img_align_celeba\
+
+Checkpoints:
+  C:\Users\USER\Desktop\glasses_ai\checkpoints\best_model.pth
+
+Output Examples:
+  C:\Users\USER\Desktop\glasses_ai\quick_test_result.png
+  C:\Users\USER\Desktop\glasses_ai\pipeline_result_001.png
+
+================================================================================
+COMMANDS CHEATSHEET
+================================================================================
+
+# QUICK CHECK (START HERE)
+python quick_test.py
+
+# TEST DATASET IMAGES
+python scripts/run_pipeline.py --image "data/celebA_dataset/img_align_celeba/img_align_celeba/000001.jpg"
+python scripts/run_pipeline.py --image "data/celebA_dataset/img_align_celeba/img_align_celeba/000005.jpg"
+
+# TEST YOUR OWN PHOTOS
+python scripts/run_pipeline.py --image path/to/photo.jpg
+python scripts/run_pipeline.py --image photo.jpg --output result.png
+
+# BATCH TEST
+mkdir results
+python test_pipeline_batch.py
+
+# BENCHMARK
+python test_pipeline_benchmark.py
+
+# ERROR HANDLING
+python test_pipeline_errors.py
+
+# UNIT TESTS
+pip install pytest
+pytest tests/test_pipeline.py -v
+
+# GALLERY
+python test_generate_gallery.py
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+Q: "No face detected"
+A: The image doesn't have a clear frontal face. Try another image.
+   Tip: CelebA images work best. Download a fresh CelebA image.
+
+Q: "Module not found" or "Import error"
+A: Make sure you're in the project root:
+   cd C:\Users\USER\Desktop\glasses_ai
+   Then run the command again.
+
+Q: "CUDA out of memory"
+A: Use CPU instead:
+   python scripts/run_pipeline.py --image photo.jpg --device cpu
+
+Q: Landmarks are way off
+A: Verify image format. Should be RGB or BGR (auto-converted).
+   Try a different image with clear face.
+
+Q: Takes 10+ seconds per image
+A: That's normal on CPU. Use GPU for faster inference:
+   python scripts/run_pipeline.py --image photo.jpg --device cuda
+
+================================================================================
+
+Questions? See TESTING_GUIDE.md or QUICK_TEST_GUIDE.md for detailed info.
+
+Quick summary:
+  1. Run: python quick_test.py
+  2. Test photos: python scripts/run_pipeline.py --image photo.jpg
+  3. Check output PNG for landmarks
+
+That's it! Start testing now!
+
+================================================================================

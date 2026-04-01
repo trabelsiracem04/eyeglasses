@@ -6,18 +6,37 @@ model:
   backbone: resnet18
   num_landmarks: 5
   pretrained: true
-  dropout_rates:
-    layer1: 0.5
-    layer2: 0.3
 
 # Training Configuration
 training:
-  num_epochs: 5
-  batch_size: 32
+  num_epochs: 35
+  batch_size: 16
   learning_rate: 0.001
   weight_decay: 0.0001
-  optimizer: adam
-  loss_function: mse
+  optimizer: adamw
+  loss_function: heatmap_mse_plus_smoothl1
+  heatmap_sigma: 1.75
+  heatmap_loss_weight: 1.0
+  coord_loss_weight: 0.25
+  pck_threshold: 0.05
+  grad_clip_norm: 1.0
+  mixed_precision: true
+  stages:
+    - name: stage1_head_warmup
+      epochs: 5
+      freeze_backbone: true
+      lr_head: 0.001
+      lr_backbone: 0.0
+    - name: stage2_partial_unfreeze
+      epochs: 15
+      from_layer: 3
+      lr_head: 0.0005
+      lr_backbone: 0.0001
+    - name: stage3_full_finetune
+      epochs: 15
+      from_layer: 1
+      lr_head: 0.0002
+      lr_backbone: 0.00003
 
 # Data Configuration
 data:
@@ -28,14 +47,16 @@ data:
   normalization: true
   augmentation:
     enabled: true
-    rotation: 10
+    rotation: 12
     horizontal_flip: 0.5
     brightness_range: [0.85, 1.15]
+    contrast_range: [0.85, 1.15]
+    saturation_range: [0.85, 1.15]
 
 # Device Configuration
 device:
   auto_detect_cuda: true
-  num_workers: 0
+  num_workers: 4
 
 # Checkpoint Configuration
 checkpoint:

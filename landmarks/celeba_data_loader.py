@@ -29,6 +29,8 @@ CELEBA_LANDMARK_NAMES = [
 FLIP_LANDMARK_INDICES = np.array([1, 0, 2, 4, 3], dtype=np.int64)
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
+IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 # Default paths
 CELEBA_ROOT = Path("data/celebA_dataset")
@@ -166,11 +168,21 @@ def _rotate(
     return rotated_image, rotated_landmarks
 
 
-def _brightness_jitter(image: np.ndarray) -> np.ndarray:
-    """Apply random brightness jitter (0.85-1.15 range for medium augmentation)."""
-    alpha = float(np.random.uniform(0.85, 1.15))
-    beta = float(np.random.uniform(-0.1, 0.1) * 255.0)
-    jittered = cv2.convertScaleAbs(image, alpha=alpha, beta=beta)
+def _color_jitter(image: np.ndarray) -> np.ndarray:
+    """Apply mild brightness/contrast/saturation jitter to improve robustness."""
+    image_f = image.astype(np.float32)
+
+    # Contrast + brightness.
+    contrast = float(np.random.uniform(0.85, 1.15))
+    brightness = float(np.random.uniform(-0.08, 0.08) * 255.0)
+    image_f = image_f * contrast + brightness
+
+    # Saturation in HSV space.
+    hsv = cv2.cvtColor(np.clip(image_f, 0.0, 255.0).astype(np.uint8), cv2.COLOR_RGB2HSV).astype(np.float32)
+    saturation = float(np.random.uniform(0.85, 1.15))
+    hsv[..., 1] *= saturation
+    hsv[..., 1] = np.clip(hsv[..., 1], 0.0, 255.0)
+    jittered = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2RGB)
     return jittered
 
 
@@ -303,12 +315,13 @@ class CelebADataset(Dataset[Tuple[torch.Tensor, torch.Tensor]]):
             if np.random.rand() < 0.5:
                 image, landmarks = _horizontal_flip(image, landmarks)
 
-            # Rotation (±10° for medium augmentation)
-            angle = float(np.random.uniform(-10.0, 10.0))
-            image, landmarks = _rotate(image, landmarks, angle)
+            # Rotation (±12° with moderate probability)
+            if np.random.rand() < 0.7:
+                angle = float(np.random.uniform(-12.0, 12.0))
+                image, landmarks = _rotate(image, landmarks, angle)
 
-            # Brightness jitter
-            image = _brightness_jitter(image)
+            # Color jitter
+            image = _color_jitter(image)
 
         # Clip landmarks to image bounds
         target_h, target_w = image.shape[:2]
@@ -316,11 +329,15 @@ class CelebADataset(Dataset[Tuple[torch.Tensor, torch.Tensor]]):
         landmarks[:, 1] = np.clip(landmarks[:, 1], 0.0, float(target_h - 1))
 
         # Normalize landmarks to [0, 1]
-        landmarks[:, 0] /= float(target_w)
-        landmarks[:, 1] /= float(target_h)
+        x_denom = float(max(target_w - 1, 1))
+        y_denom = float(max(target_h - 1, 1))
+        landmarks[:, 0] /= x_denom
+        landmarks[:, 1] /= y_denom
 
         # Convert to tensors
-        image_tensor = torch.from_numpy(image.transpose(2, 0, 1)).float() / 255.0
+        image_float = image.astype(np.float32) / 255.0
+        image_float = (image_float - IMAGENET_MEAN) / IMAGENET_STD
+        image_tensor = torch.from_numpy(image_float.transpose(2, 0, 1)).float()
         landmarks_tensor = torch.from_numpy(landmarks).float()
 
         return image_tensor, landmarks_tensor
@@ -417,6 +434,7 @@ def get_celeba_dataloaders(
         shuffle=True,
         num_workers=num_workers,
         pin_memory=True,
+        drop_last=True,
     )
     val_loader = DataLoader(
         val_dataset,

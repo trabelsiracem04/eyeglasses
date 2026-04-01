@@ -1,0 +1,486 @@
+"""
+Integrated facial landmark detection pipeline.
+
+Combines face detection and landmark prediction into a single, easy-to-use class.
+Handles preprocessing, inference, and coordinate mapping automatically.
+
+Two modes:
+- run(): Old pipeline using letterbox resizing to 224x224
+- run_v2(): NEW pipeline resizing face crop to 178x218 (training size)
+           Works correctly on ANY photo dimension!
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional, Tuple
+
+import cv2
+import numpy as np
+import torch
+
+from face_detection.face_detector import FaceDetector
+from landmarks.model import LandmarkDetectionNet
+
+
+class GlassesPipeline:
+    """
+    End-to-end pipeline for facial landmark detection.
+    
+    Two inference modes:
+    1. run(): Legacy mode - letterbox to 224x224
+    2. run_v2(): NEW mode - resize to training size 178x218
+               Recommended for production use!
+    
+    Returns 5 facial landmarks: left eye, right eye, nose, left mouth, right mouth
+    """
+    
+    # Training size constants
+    TRAINING_WIDTH = 224
+    TRAINING_HEIGHT = 224
+    TRAINING_SIZE = (TRAINING_WIDTH, TRAINING_HEIGHT)
+    
+    def __init__(
+        self,
+        model_checkpoint: str | Path,
+        device: Optional[str] = None,
+        target_size: int = 224,
+        face_margin: float = 0.45,
+    ):
+        """
+        Initialize pipeline with trained model checkpoint.
+        
+        Args:
+            model_checkpoint: Path to trained landmark model checkpoint (.pth file)
+            device: 'cpu', 'cuda', or None for auto-detection
+            target_size: Image size for legacy run() method (default 224)
+            face_margin: (Deprecated - not used in new pipeline)
+        """
+        self.target_size = target_size
+        self.face_margin = face_margin
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.device = torch.device(self.device)
+        
+        # Initialize face detector
+        self.face_detector = FaceDetector(device=str(self.device))
+        
+        # Load landmark model
+        self.model = LandmarkDetectionNet(num_landmarks=5)
+        self.model = self.model.to(self.device)
+        
+        checkpoint = torch.load(model_checkpoint, map_location=self.device, weights_only=False)
+        self.model.load_state_dict(checkpoint["model_state_dict"])
+        self.model.eval()
+        
+        # Landmark names for reference
+        self.landmark_names = ["L-Eye", "R-Eye", "Nose", "L-Mouth", "R-Mouth"]
+    
+    def _expand_and_square_bbox(
+        self,
+        bbox: Tuple[int, int, int, int],
+        image_shape: Tuple[int, int],
+    ) -> Tuple[int, int, int, int]:
+        """
+        Expand bbox with asymmetric margins and convert to square format.
+        
+        Provides more context to the model by expanding the face bbox asymmetrically:
+        - Top: +25% of face height
+        - Bottom: +15% of face height
+        - Left/Right: +12% of face width each side
+        
+        Then converts to square for consistency with training data.
+        Clamps to image boundaries.
+        
+        The expanded bbox (x1, y1) becomes the crop offset used in denormalization,
+        ensuring accurate reverse transform back to original image coordinates.
+        
+        Args:
+            bbox: Original bbox (x1, y1, x2, y2)
+            image_shape: Image shape (height, width)
+        
+        Returns:
+            improved_bbox: Improved bbox (x1, y1, x2, y2) with expanded margins
+        """
+        x1, y1, x2, y2 = bbox
+        h_img, w_img = image_shape
+        
+        # Step 1: Expand with asymmetric margins
+        w = x2 - x1
+        h = y2 - y1
+        
+        # Asymmetric expansion ratios
+        top_margin = 0.25      # 25% above
+        bottom_margin = 0.15   # 15% below
+        side_margin = 0.12     # 12% on each side
+        
+        x1_exp = max(0, int(x1 - side_margin * w))
+        y1_exp = max(0, int(y1 - top_margin * h))
+        x2_exp = min(w_img, int(x2 + side_margin * w))
+        y2_exp = min(h_img, int(y2 + bottom_margin * h))
+        
+        # Step 2: Convert to square centered on face
+        w_exp = x2_exp - x1_exp
+        h_exp = y2_exp - y1_exp
+        size = max(w_exp, h_exp)
+        
+        cx = (x1_exp + x2_exp) // 2
+        cy = (y1_exp + y2_exp) // 2
+        
+        x1_sq = max(0, cx - size // 2)
+        y1_sq = max(0, cy - size // 2)
+        x2_sq = min(w_img, cx + size // 2)
+        y2_sq = min(h_img, cy + size // 2)
+        
+        return x1_sq, y1_sq, x2_sq, y2_sq
+    
+    def _letterbox(
+        self, 
+        image: np.ndarray, 
+        target_size: tuple[int, int]
+    ) -> tuple[np.ndarray, float, int, int]:
+        """
+        Resize image with unchanged aspect ratio and black padding (letterbox).
+        
+        Args:
+            image: Input image (H, W, C)
+            target_size: Target size (height, width)
+        
+        Returns:
+            letterboxed: Padded image (target_h, target_w, C)
+            scale: Scale factor applied to original image
+            pad_x: Horizontal padding offset
+            pad_y: Vertical padding offset
+        """
+        target_h, target_w = target_size
+        src_h, src_w = image.shape[:2]
+        
+        scale = min(target_w / src_w, target_h / src_h)
+        resized_w = int(round(src_w * scale))
+        resized_h = int(round(src_h * scale))
+        
+        resized = cv2.resize(image, (resized_w, resized_h), interpolation=cv2.INTER_LINEAR)
+        
+        pad_x = (target_w - resized_w) // 2
+        pad_y = (target_h - resized_h) // 2
+        
+        # Create black canvas
+        canvas = np.zeros((target_h, target_w, 3), dtype=np.uint8)
+        canvas[pad_y : pad_y + resized_h, pad_x : pad_x + resized_w] = resized
+        
+        return canvas, scale, pad_x, pad_y
+    
+    def _preprocess(self, image_rgb: np.ndarray) -> tuple[torch.Tensor, float, int, int]:
+        """
+        Preprocess image: letterbox + normalize to [0, 1].
+        
+        Args:
+            image_rgb: Input image in RGB format (H, W, 3)
+        
+        Returns:
+            tensor: Preprocessed image tensor (1, 3, 224, 224) in [0, 1]
+            scale: Scale factor
+            pad_x: Horizontal padding
+            pad_y: Vertical padding
+        """
+        letterboxed, scale, pad_x, pad_y = self._letterbox(
+            image_rgb, (self.target_size, self.target_size)
+        )
+        
+        # Convert to tensor: (H, W, 3) -> (3, H, W) -> normalize -> add batch dim
+        tensor = torch.from_numpy(letterboxed.transpose(2, 0, 1)).float() / 255.0
+        tensor = tensor.unsqueeze(0)
+        
+        return tensor, scale, pad_x, pad_y
+    
+    def _denormalize_landmarks(
+        self,
+        pred_norm: np.ndarray,
+        scale: float,
+        pad_x: int,
+        pad_y: int,
+        original_size: tuple[int, int],
+    ) -> np.ndarray:
+        """
+        Map normalized landmarks [0, 1] back to original image coordinates.
+        
+        Args:
+            pred_norm: Normalized predictions (5, 2) in range [0, 1]
+            scale: Scale factor from preprocessing
+            pad_x: Horizontal padding offset
+            pad_y: Vertical padding offset
+            original_size: Original image (height, width)
+        
+        Returns:
+            pred: Landmarks in original image coordinates (5, 2)
+        """
+        pred = pred_norm.copy()
+        
+        # Scale to letterboxed image [0, target_size]
+        pred[:, 0] = pred[:, 0] * self.target_size
+        pred[:, 1] = pred[:, 1] * self.target_size
+        
+        # Remove padding
+        pred[:, 0] = (pred[:, 0] - pad_x) / scale
+        pred[:, 1] = (pred[:, 1] - pad_y) / scale
+        
+        # Clip to valid image bounds
+        h, w = original_size
+        pred[:, 0] = np.clip(pred[:, 0], 0, w - 1)
+        pred[:, 1] = np.clip(pred[:, 1], 0, h - 1)
+        
+        return pred
+    
+    def _resize_to_training_size(
+        self, image: np.ndarray
+    ) -> Tuple[np.ndarray, float, float]:
+        """
+        Resize image directly to training size (224x224).
+        
+        The model was trained on 224x224 input images.
+        Direct resize (not letterbox) ensures model gets familiar input format.
+        
+        Args:
+            image: Input image (H, W, C)
+        
+        Returns:
+            resized: Image resized to training_size (224x224)
+            scale_x: Scale factor for X coordinates (src_w -> TRAINING_WIDTH)
+            scale_y: Scale factor for Y coordinates (src_h -> TRAINING_HEIGHT)
+        """
+        src_h, src_w = image.shape[:2]
+        
+        # Direct resize to training size (224x224)
+        resized = cv2.resize(
+            image, 
+            (self.TRAINING_WIDTH, self.TRAINING_HEIGHT), 
+            interpolation=cv2.INTER_LINEAR
+        )
+        
+        # Calculate scale factors for coordinate mapping (SEPARATE for X and Y!)
+        scale_x = self.TRAINING_WIDTH / src_w
+        scale_y = self.TRAINING_HEIGHT / src_h
+        
+        return resized, scale_x, scale_y
+    
+    def _denormalize_v2(
+        self,
+        pred_norm: np.ndarray,
+        scale_x: float,
+        scale_y: float,
+        crop_offset: Tuple[int, int],
+        original_size: Tuple[int, int],
+    ) -> np.ndarray:
+        """
+        Denormalize landmarks from [0, 1] back to original image coordinates.
+        
+        Maps landmarks through: [0,1] → [0,224] → [crop] → [original_image]
+        Uses separate scale factors for X and Y accuracy.
+        
+        Args:
+            pred_norm: Normalized predictions (5, 2) in [0, 1]
+            scale_x: Scale factor for X (TRAINING_WIDTH / crop_w = 224 / crop_w)
+            scale_y: Scale factor for Y (TRAINING_HEIGHT / crop_h = 224 / crop_h)
+            crop_offset: (x1, y1) offset of crop in original image
+            original_size: (height, width) of original image
+        
+        Returns:
+            pred: Landmarks in original image coordinates (5, 2)
+        """
+        pred = pred_norm.copy()
+        
+        # Step 1: Map from [0, 1] to [0, training_size (224)]
+        pred[:, 0] = pred[:, 0] * self.TRAINING_WIDTH
+        pred[:, 1] = pred[:, 1] * self.TRAINING_HEIGHT
+        
+        # Step 2: Map from training_size back to crop size (REVERSE the scaling!)
+        pred[:, 0] = pred[:, 0] / scale_x
+        pred[:, 1] = pred[:, 1] / scale_y
+        
+        # Step 3: Map from crop to original image
+        x1, y1 = crop_offset
+        pred[:, 0] = pred[:, 0] + x1
+        pred[:, 1] = pred[:, 1] + y1
+        
+        # Step 4: Clip to valid bounds
+        h, w = original_size
+        pred[:, 0] = np.clip(pred[:, 0], 0, w - 1)
+        pred[:, 1] = np.clip(pred[:, 1], 0, h - 1)
+        
+        return pred
+
+    def run(self, image: np.ndarray) -> Optional[np.ndarray]:
+        """
+        LEGACY: Run pipeline using letterbox to 224x224.
+        
+        For backward compatibility. Use run_v2() for better results!
+        
+        Args:
+            image: Input image as NumPy array in RGB format (H, W, 3)
+        
+        Returns:
+            landmarks: Facial landmarks in original image coordinates (5, 2)
+                      or None if no face detected
+        """
+        if image is None or image.size == 0:
+            return None
+        
+        # Convert BGR to RGB if needed
+        if image.ndim == 3 and image.shape[2] == 3:
+            image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        else:
+            image_rgb = image
+        
+        original_h, original_w = image_rgb.shape[:2]
+        
+        # Step 1: Detect face
+        raw_face_crop, raw_bbox = self.face_detector.detect(image_rgb)
+        if raw_face_crop is None:
+            return None
+        
+        # Step 2: Improve bbox
+        x1, y1, x2, y2 = self._expand_and_square_bbox(raw_bbox, image_rgb.shape[:2])
+        
+        if x2 <= x1 or y2 <= y1:
+            return None
+        
+        # Step 3: Crop face region
+        face_crop = image_rgb[y1:y2, x1:x2]
+        
+        if face_crop.size == 0 or face_crop.shape[0] < 10 or face_crop.shape[1] < 10:
+            return None
+        
+        # Step 4: Preprocess (letterbox)
+        tensor, scale, pad_x, pad_y = self._preprocess(face_crop)
+        
+        # Step 5: Inference
+        with torch.no_grad():
+            pred_norm = self.model(tensor.to(self.device)).cpu().numpy().reshape(5, 2)
+        
+        # Step 6: Denormalize
+        face_h, face_w = face_crop.shape[:2]
+        pred_in_face = self._denormalize_landmarks(
+            pred_norm, scale, pad_x, pad_y, (face_h, face_w)
+        )
+        
+        # Step 7: Map to original
+        pred_in_original = pred_in_face.copy()
+        pred_in_original[:, 0] += x1
+        pred_in_original[:, 1] += y1
+        
+        pred_in_original[:, 0] = np.clip(pred_in_original[:, 0], 0, original_w - 1)
+        pred_in_original[:, 1] = np.clip(pred_in_original[:, 1], 0, original_h - 1)
+        
+        return pred_in_original
+    
+    def run_v2(self, image: np.ndarray) -> Optional[np.ndarray]:
+        """
+        NEW PIPELINE: Face Detection -> Resize to 224x224 -> Model
+        
+        Improved pipeline that gives the model the exact input size it was trained on.
+        Works correctly on ANY photo dimension!
+        
+        Workflow:
+        1. Detect face using MTCNN
+        2. Expand bbox generously + convert to square
+        3. Crop face region
+        4. Resize directly to 224x224 (EXACT training size!)
+        5. Run landmark model
+        6. Denormalize to original image coordinates using separate X/Y scale factors
+        
+        Args:
+            image: Input image as NumPy array in RGB format (H, W, 3)
+        
+        Returns:
+            landmarks: Facial landmarks in original image coordinates (5, 2)
+                      or None if no face detected
+        """
+        if image is None or image.size == 0:
+            return None
+        
+        # Convert BGR to RGB if needed
+        if image.ndim == 3 and image.shape[2] == 3:
+            image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        else:
+            image_rgb = image
+        
+        original_h, original_w = image_rgb.shape[:2]
+        
+        # Step 1: Detect face
+        raw_face_crop, raw_bbox = self.face_detector.detect(image_rgb)
+        if raw_face_crop is None:
+            return None
+        
+        # Step 2: Expand bbox generously + square
+        x1, y1, x2, y2 = self._expand_and_square_bbox(raw_bbox, image_rgb.shape[:2])
+        
+        if x2 <= x1 or y2 <= y1:
+            return None
+        
+        # Step 3: Crop face region
+        face_crop = image_rgb[y1:y2, x1:x2]
+        
+        if face_crop.size == 0 or face_crop.shape[0] < 10 or face_crop.shape[1] < 10:
+            return None
+        
+        # Step 4: RESIZE TO TRAINING SIZE (key difference!)
+        resized, scale_x, scale_y = self._resize_to_training_size(face_crop)
+        
+        # Step 5: Normalize and create tensor
+        tensor = torch.from_numpy(resized.transpose(2, 0, 1)).float() / 255.0
+        tensor = tensor.unsqueeze(0)
+        
+        # Step 6: Inference
+        with torch.no_grad():
+            pred_norm = self.model(tensor.to(self.device)).cpu().numpy().reshape(5, 2)
+        
+        # Step 7: Denormalize to original coordinates (FIXED: now uses separate scale factors!)
+        pred_in_original = self._denormalize_v2(
+            pred_norm,
+            scale_x,
+            scale_y,
+            (x1, y1),
+            (original_h, original_w)
+        )
+        
+        return pred_in_original
+    
+    def visualize(
+        self,
+        image: np.ndarray,
+        landmarks: np.ndarray,
+        output_path: Optional[str | Path] = None,
+    ) -> np.ndarray:
+        """
+        Draw landmarks on image for visualization.
+        
+        Args:
+            image: Input image in RGB format (H, W, 3)
+            landmarks: Predicted landmarks (5, 2)
+            output_path: Optional path to save visualization
+        
+        Returns:
+            vis: Image with landmarks drawn (H, W, 3)
+        """
+        vis = image.copy()
+        
+        for i, (x, y) in enumerate(landmarks):
+            xi, yi = int(round(x)), int(round(y))
+            cv2.circle(vis, (xi, yi), 4, (0, 255, 0), -1)
+            cv2.putText(
+                vis,
+                self.landmark_names[i],
+                (xi + 6, yi - 6),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.45,
+                (255, 220, 0),
+                1,
+                cv2.LINE_AA,
+            )
+        
+        if output_path is not None:
+            output_path = Path(output_path)
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            vis_bgr = cv2.cvtColor(vis, cv2.COLOR_RGB2BGR)
+            cv2.imwrite(str(output_path), vis_bgr)
+        
+        return vis
