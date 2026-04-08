@@ -13,13 +13,19 @@ Two modes:
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 from typing import Optional, Tuple
 
 import cv2
 import numpy as np
 import torch
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from face_detection.face_detector import FaceDetector
+from glasses.overlay import GlassesOverlay
 from landmarks.model import LandmarkDetectionNet
 
 
@@ -29,10 +35,10 @@ class GlassesPipeline:
     
     Two inference modes:
     1. run(): Legacy mode - letterbox to 224x224
-    2. run_v2(): NEW mode - resize to training size 178x218
+    2. run_v2(): NEW mode - resize to training size 224x224
                Recommended for production use!
     
-    Returns 5 facial landmarks: left eye, right eye, nose, left mouth, right mouth
+    Returns 3 facial landmarks: left eye, right eye, nose
     """
     
     # Training size constants
@@ -65,7 +71,7 @@ class GlassesPipeline:
         self.face_detector = FaceDetector(device=str(self.device))
         
         # Load landmark model
-        self.model = LandmarkDetectionNet(num_landmarks=5)
+        self.model = LandmarkDetectionNet(num_landmarks=3)
         self.model = self.model.to(self.device)
         
         checkpoint = torch.load(model_checkpoint, map_location=self.device, weights_only=False)
@@ -73,7 +79,7 @@ class GlassesPipeline:
         self.model.eval()
         
         # Landmark names for reference
-        self.landmark_names = ["L-Eye", "R-Eye", "Nose", "L-Mouth", "R-Mouth"]
+        self.landmark_names = ["L-Eye", "R-Eye", "Nose"]
     
     def _expand_and_square_bbox(
         self,
@@ -204,14 +210,14 @@ class GlassesPipeline:
         Map normalized landmarks [0, 1] back to original image coordinates.
         
         Args:
-            pred_norm: Normalized predictions (5, 2) in range [0, 1]
+            pred_norm: Normalized predictions (3, 2) in range [0, 1]
             scale: Scale factor from preprocessing
             pad_x: Horizontal padding offset
             pad_y: Vertical padding offset
             original_size: Original image (height, width)
         
         Returns:
-            pred: Landmarks in original image coordinates (5, 2)
+            pred: Landmarks in original image coordinates (3, 2)
         """
         pred = pred_norm.copy()
         
@@ -277,14 +283,14 @@ class GlassesPipeline:
         Uses separate scale factors for X and Y accuracy.
         
         Args:
-            pred_norm: Normalized predictions (5, 2) in [0, 1]
+            pred_norm: Normalized predictions (3, 2) in [0, 1]
             scale_x: Scale factor for X (TRAINING_WIDTH / crop_w = 224 / crop_w)
             scale_y: Scale factor for Y (TRAINING_HEIGHT / crop_h = 224 / crop_h)
             crop_offset: (x1, y1) offset of crop in original image
             original_size: (height, width) of original image
         
         Returns:
-            pred: Landmarks in original image coordinates (5, 2)
+            pred: Landmarks in original image coordinates (3, 2)
         """
         pred = pred_norm.copy()
         
@@ -318,7 +324,7 @@ class GlassesPipeline:
             image: Input image as NumPy array in RGB format (H, W, 3)
         
         Returns:
-            landmarks: Facial landmarks in original image coordinates (5, 2)
+            landmarks: Facial landmarks in original image coordinates (3, 2)
                       or None if no face detected
         """
         if image is None or image.size == 0:
@@ -354,7 +360,7 @@ class GlassesPipeline:
         
         # Step 5: Inference
         with torch.no_grad():
-            pred_norm = self.model(tensor.to(self.device)).cpu().numpy().reshape(5, 2)
+            pred_norm = self.model(tensor.to(self.device)).cpu().numpy().reshape(3, 2)
         
         # Step 6: Denormalize
         face_h, face_w = face_crop.shape[:2]
@@ -391,7 +397,7 @@ class GlassesPipeline:
             image: Input image as NumPy array in RGB format (H, W, 3)
         
         Returns:
-            landmarks: Facial landmarks in original image coordinates (5, 2)
+            landmarks: Facial landmarks in original image coordinates (3, 2)
                       or None if no face detected
         """
         if image is None or image.size == 0:
@@ -431,7 +437,7 @@ class GlassesPipeline:
         
         # Step 6: Inference
         with torch.no_grad():
-            pred_norm = self.model(tensor.to(self.device)).cpu().numpy().reshape(5, 2)
+            pred_norm = self.model(tensor.to(self.device)).cpu().numpy().reshape(3, 2)
         
         # Step 7: Denormalize to original coordinates (FIXED: now uses separate scale factors!)
         pred_in_original = self._denormalize_v2(
@@ -455,7 +461,7 @@ class GlassesPipeline:
         
         Args:
             image: Input image in RGB format (H, W, 3)
-            landmarks: Predicted landmarks (5, 2)
+            landmarks: Predicted landmarks (3, 2)
             output_path: Optional path to save visualization
         
         Returns:
@@ -484,3 +490,97 @@ class GlassesPipeline:
             cv2.imwrite(str(output_path), vis_bgr)
         
         return vis
+
+    def run_with_glasses(
+        self,
+        image_rgb: np.ndarray,
+        glasses_style: str = "aviator",
+        overlay_system: Optional[GlassesOverlay] = None,
+    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+        """
+        Run landmark detection and overlay glasses in one call.
+
+        Args:
+            image_rgb: Input image in RGB format
+            glasses_style: Glasses style identifier from metadata
+            overlay_system: Optional pre-initialized GlassesOverlay for reuse
+
+        Returns:
+            result_rgb: Output image with glasses, or None if no face detected
+            landmarks: Predicted landmarks (5, 2), or None if no face detected
+        """
+        landmarks = self.run_v2(image_rgb)
+        if landmarks is None:
+            return None, None
+
+        left_eye = tuple(landmarks[0])
+        right_eye = tuple(landmarks[1])
+
+        overlay = overlay_system or GlassesOverlay()
+        result_rgb = overlay.overlay(image_rgb, left_eye, right_eye, glasses_style)
+
+        return result_rgb, landmarks
+
+
+def main() -> None:
+    """CLI entrypoint for integrated landmark detection + glasses overlay."""
+    if len(sys.argv) < 2:
+        print("Usage: python app/pipeline.py <image_path> [glasses_style]")
+        print("Available styles: aviator, round, square, sport, thin_frame")
+        sys.exit(1)
+
+    image_path = Path(sys.argv[1])
+    glasses_style = sys.argv[2] if len(sys.argv) > 2 else "aviator"
+
+    if not image_path.exists():
+        print(f"[ERROR] Image not found: {image_path}")
+        sys.exit(1)
+
+    project_root = Path(__file__).resolve().parents[1]
+    checkpoint = project_root / "checkpoints" / "best_model.pth"
+    if not checkpoint.exists():
+        print(f"[ERROR] Model not found: {checkpoint}")
+        sys.exit(1)
+
+    img_bgr = cv2.imread(str(image_path))
+    if img_bgr is None:
+        print(f"[ERROR] Failed to load image: {image_path}")
+        sys.exit(1)
+
+    img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+
+    try:
+        pipeline = GlassesPipeline(model_checkpoint=str(checkpoint), device="cpu")
+        overlay_system = GlassesOverlay()
+        result_rgb, landmarks = pipeline.run_with_glasses(
+            image_rgb=img_rgb,
+            glasses_style=glasses_style,
+            overlay_system=overlay_system,
+        )
+
+        if result_rgb is None or landmarks is None:
+            print("[ERROR] No face detected in image")
+            sys.exit(1)
+
+        output_path = project_root / "test_output" / f"{image_path.stem}_with_{glasses_style}.jpg"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(output_path), cv2.cvtColor(result_rgb, cv2.COLOR_RGB2BGR))
+
+        left_eye = np.array(landmarks[0])
+        right_eye = np.array(landmarks[1])
+
+        print("\n" + "=" * 80)
+        print("PIPELINE COMPLETE")
+        print("=" * 80)
+        print(f"Input image  : {image_path}")
+        print(f"Glasses style: {glasses_style}")
+        print(f"Output image : {output_path}")
+        print("Landmarks    : 3 detected successfully")
+        print(f"Eye distance : {np.linalg.norm(right_eye - left_eye):.2f} pixels")
+    except Exception as e:
+        print(f"[ERROR] {e}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

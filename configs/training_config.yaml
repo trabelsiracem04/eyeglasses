@@ -4,7 +4,7 @@
 model:
   name: LandmarkDetectionNet
   backbone: resnet18
-  num_landmarks: 5
+  num_landmarks: 3
   pretrained: true
 
 # Training Configuration

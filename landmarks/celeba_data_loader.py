@@ -14,19 +14,17 @@ from torch.utils.data import DataLoader, Dataset
 # Constants & Configuration
 # ============================================================================
 
-CELEBA_LANDMARKS_COUNT = 5  # 5 landmark points (each with x,y)
+CELEBA_LANDMARKS_COUNT = 3  # 3 landmark points: left_eye, right_eye, nose (each with x,y)
 CELEBA_LANDMARK_NAMES = [
     "lefteye_x", "lefteye_y",
     "righteye_x", "righteye_y",
-    "nose_x", "nose_y",
-    "leftmouth_x", "leftmouth_y",
-    "rightmouth_x", "rightmouth_y"
+    "nose_x", "nose_y"
 ]
 
-# Horizontal flip remapping for 5-point landmarks
-# When flipping: left_eye ↔ right_eye, left_mouth ↔ right_mouth, nose stays
-# Landmark indices: 0=left_eye, 1=right_eye, 2=nose, 3=left_mouth, 4=right_mouth
-FLIP_LANDMARK_INDICES = np.array([1, 0, 2, 4, 3], dtype=np.int64)
+# Horizontal flip remapping for 3-point landmarks
+# When flipping: left_eye ↔ right_eye, nose stays
+# Landmark indices: 0=left_eye, 1=right_eye, 2=nose
+FLIP_LANDMARK_INDICES = np.array([1, 0, 2], dtype=np.int64)
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -48,7 +46,7 @@ EVAL_PARTITION_CSV = "list_eval_partition.csv"
 class CelebASample:
     """Represents a single CelebA image-landmark pair."""
     image_path: Path
-    landmarks: np.ndarray  # shape: (5, 2) - 5 landmark points with x,y coords
+    landmarks: np.ndarray  # shape: (3, 2) - 3 landmark points with x,y coords
     split: str  # 'train', 'val', or 'test'
 
 
@@ -86,15 +84,15 @@ def _load_eval_partition_csv(eval_partition_csv_path: Path) -> dict:
 def _parse_celeba_landmarks(row: pd.Series) -> np.ndarray:
     """
     Parse a single row from landmarks CSV.
-    Returns array of shape (5, 2) with landmark coordinates.
-    CelebA provides 10 values (5 points with x,y coordinates).
+    Returns array of shape (3, 2) with landmark coordinates.
+    CelebA provides landmarks for: left_eye, right_eye, nose
     """
     landmarks = []
     for name in CELEBA_LANDMARK_NAMES:
         if name in row.index:
             landmarks.append(float(row[name]))
     
-    landmarks = np.array(landmarks, dtype=np.float32).reshape(5, 2)
+    landmarks = np.array(landmarks, dtype=np.float32).reshape(3, 2)
     return landmarks
 
 

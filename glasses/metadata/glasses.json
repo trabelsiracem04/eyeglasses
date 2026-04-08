@@ -1,0 +1,27 @@
+{
+  "aviator": {
+    "file": "aviator.png",
+    "width_ratio": 1.82,
+    "y_offset": 0.09
+  },
+  "round": {
+    "file": "round.png",
+    "width_ratio": 1.68,
+    "y_offset": 0.11
+  },
+  "square": {
+    "file": "square.png",
+    "width_ratio": 1.76,
+    "y_offset": 0.10
+  },
+  "sport": {
+    "file": "sport.png",
+    "width_ratio": 1.94,
+    "y_offset": 0.07
+  },
+  "thin_frame": {
+    "file": "thin_frame.png",
+    "width_ratio": 1.61,
+    "y_offset": 0.12
+  }
+}
