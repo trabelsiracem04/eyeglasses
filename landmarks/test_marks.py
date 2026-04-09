@@ -189,7 +189,7 @@ def main() -> None:
     del train_loader
 
     # Load model and checkpoint
-    model, _ = create_model(device=device, num_landmarks=config["model"].get("num_landmarks", 5))
+    model, _ = create_model(device=device, num_landmarks=config["model"].get("num_landmarks", 3))
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()

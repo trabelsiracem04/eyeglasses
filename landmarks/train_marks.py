@@ -111,6 +111,7 @@ def train_model(config_path):
             'pck_threshold': config['training'].get('pck_threshold', 0.05),
             'mixed_precision': config['training'].get('mixed_precision', True),
             'stages': config['training'].get('stages'),
+            'early_stopping': config.get('early_stopping', {'enabled': True, 'patience': 10, 'min_delta': 0.0001}),
         }
     )
     

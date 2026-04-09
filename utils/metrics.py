@@ -7,8 +7,8 @@ def compute_mse(predictions, targets):
     Compute Mean Squared Error (MSE) - training loss.
     
     Args:
-        predictions: [B, 10] predicted landmark coordinates
-        targets: [B, 10] ground truth landmark coordinates
+        predictions: [B, 6] predicted landmark coordinates
+        targets: [B, 6] ground truth landmark coordinates
     
     Returns:
         mse: Scalar MSE loss
@@ -21,8 +21,8 @@ def compute_mae(predictions, targets):
     Compute Mean Absolute Error (MAE).
     
     Args:
-        predictions: [B, 10] predicted landmark coordinates
-        targets: [B, 10] ground truth landmark coordinates
+        predictions: [B, 6] predicted landmark coordinates
+        targets: [B, 6] ground truth landmark coordinates
     
     Returns:
         mae: Scalar MAE
@@ -38,8 +38,8 @@ def compute_nme(predictions, targets, inter_ocular_distance=None):
     If inter_ocular_distance is not provided, uses distance between eyes as normalization.
     
     Args:
-        predictions: [B, 10] predicted landmark coordinates
-        targets: [B, 10] ground truth landmark coordinates
+        predictions: [B, 6] predicted landmark coordinates
+        targets: [B, 6] ground truth landmark coordinates
         inter_ocular_distance: Normalization factor. If None, computed from target landmarks.
     
     Returns:
@@ -49,9 +49,9 @@ def compute_nme(predictions, targets, inter_ocular_distance=None):
     
     if inter_ocular_distance is None:
         # Compute inter-ocular distance from target landmarks
-        # Landmarks: [left_eye, right_eye, nose, left_mouth, right_mouth]
-        # Reshape [B, 10] → [B, 5, 2]
-        targets_reshaped = targets.view(targets.size(0), 5, 2)
+        # Landmarks: [left_eye, right_eye, nose]
+        # Reshape [B, 6] → [B, 3, 2]
+        targets_reshaped = targets.view(targets.size(0), 3, 2)
         left_eye = targets_reshaped[:, 0, :]  # [B, 2]
         right_eye = targets_reshaped[:, 1, :]  # [B, 2]
         
@@ -69,21 +69,21 @@ def compute_per_landmark_errors(predictions, targets):
     Compute per-landmark errors (MAE for each landmark).
     
     Args:
-        predictions: [B, 10] predicted landmark coordinates
-        targets: [B, 10] ground truth landmark coordinates
+        predictions: [B, 6] predicted landmark coordinates
+        targets: [B, 6] ground truth landmark coordinates
     
     Returns:
-        errors: [5] tensor with MAE for each landmark
+        errors: [3] tensor with MAE for each landmark
     """
-    # Reshape [B, 10] → [B, 5, 2]
-    pred_reshaped = predictions.view(predictions.size(0), 5, 2)
-    targ_reshaped = targets.view(targets.size(0), 5, 2)
+    # Reshape [B, 6] → [B, 3, 2]
+    pred_reshaped = predictions.view(predictions.size(0), 3, 2)
+    targ_reshaped = targets.view(targets.size(0), 3, 2)
     
     # Compute per-landmark error
     landmark_errors = []
-    landmark_names = ["Left Eye", "Right Eye", "Nose", "Left Mouth", "Right Mouth"]
+    landmark_names = ["Left Eye", "Right Eye", "Nose"]
     
-    for i in range(5):
+    for i in range(3):
         error = torch.mean(torch.abs(pred_reshaped[:, i, :] - targ_reshaped[:, i, :]))
         landmark_errors.append(error.item())
     
@@ -98,8 +98,8 @@ def compute_auc(predictions, targets, thresholds=None):
     Default thresholds: [0.01, 0.02, 0.03, 0.04, 0.05]
     
     Args:
-        predictions: [B, 10] predicted landmark coordinates
-        targets: [B, 10] ground truth landmark coordinates
+        predictions: [B, 6] predicted landmark coordinates
+        targets: [B, 6] ground truth landmark coordinates
         thresholds: List of distance thresholds (default: [0.01, 0.02, 0.03, 0.04, 0.05])
     
     Returns:
@@ -148,7 +148,7 @@ class MetricsTracker:
         self.nme_list.append(nme.item())
         
         if self.per_landmark_errors is None:
-            self.per_landmark_errors = [[] for _ in range(5)]
+            self.per_landmark_errors = [[] for _ in range(3)]
             self.landmark_names = names
         
         for i, error in enumerate(per_landmark):

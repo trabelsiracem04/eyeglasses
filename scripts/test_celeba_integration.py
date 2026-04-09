@@ -98,13 +98,13 @@ def test_batch_loading(train_loader):
             if batch_idx == 0:
                 print(f"First batch loaded:")
                 print(f"  Images shape: {images.shape} (expected: [B, 3, 256, 256])")
-                print(f"  Landmarks shape: {landmarks.shape} (expected: [B, 5, 2])")
+                print(f"  Landmarks shape: {landmarks.shape} (expected: [B, 3, 2])")
                 
                 # Verify shapes
                 assert images.shape[1] == 3, "Images should have 3 channels"
                 assert images.shape[2] == 256, "Images should be 256x256"
                 assert images.shape[3] == 256, "Images should be 256x256"
-                assert landmarks.shape[1] == 5, "Should have 5 landmarks"
+                assert landmarks.shape[1] == 3, "Should have 3 landmarks"
                 assert landmarks.shape[2] == 2, "Each landmark should have x,y"
                 
                 # Verify data ranges
@@ -211,7 +211,7 @@ def main():
         print(f"  - Train/Val/Test split: {stats['train']}/{stats['val']}/{stats['test']}")
         print(f"  - Batch size: 32")
         print(f"  - Image size: 256x256")
-        print(f"  - Landmarks: 5 points (2 coordinates each)")
+        print(f"  - Landmarks: 3 points (2 coordinates each)")
         print(f"  - Augmentation: Enabled (rotation ±10°, 50% flip, 0.85-1.15 brightness)")
         print("="*70 + "\n")
         

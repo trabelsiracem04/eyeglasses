@@ -507,7 +507,7 @@ class GlassesPipeline:
 
         Returns:
             result_rgb: Output image with glasses, or None if no face detected
-            landmarks: Predicted landmarks (5, 2), or None if no face detected
+            landmarks: Predicted landmarks (3, 2), or None if no face detected
         """
         landmarks = self.run_v2(image_rgb)
         if landmarks is None:

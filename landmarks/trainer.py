@@ -8,6 +8,66 @@ from torch.amp import GradScaler, autocast
 from landmarks.model import generate_gaussian_heatmaps
 
 
+class EarlyStopping:
+    """
+    Early stopping monitor for training.
+    
+    Monitors validation NME and stops training when improvement plateaus.
+    Resets patience counter per stage for fresh stopping criteria.
+    """
+    
+    def __init__(self, patience=10, min_delta=0.0001):
+        """
+        Initialize early stopping.
+        
+        Args:
+            patience: Number of epochs without improvement before stopping
+            min_delta: Minimum change in NME to qualify as an improvement
+        """
+        self.patience = patience
+        self.min_delta = min_delta
+        self.counter = 0
+        self.best_nme = float('inf')
+        self.best_epoch = 0
+    
+    def __call__(self, val_nme, epoch):
+        """
+        Check if early stopping criteria met.
+        
+        Args:
+            val_nme: Current validation NME
+            epoch: Current epoch number
+        
+        Returns:
+            (should_stop, is_best_epoch)
+            - should_stop: True if patience exceeded
+            - is_best_epoch: True if this is new best NME
+        """
+        is_best_epoch = False
+        
+        if val_nme < self.best_nme - self.min_delta:
+            # New improvement found
+            self.best_nme = val_nme
+            self.best_epoch = epoch
+            self.counter = 0
+            is_best_epoch = True
+        else:
+            # No improvement
+            self.counter += 1
+        
+        should_stop = self.counter >= self.patience
+        
+        return should_stop, is_best_epoch
+    
+    def reset_stage(self):
+        """Reset patience counter for new stage (keeps best_nme as reference)."""
+        self.counter = 0
+    
+    def get_status(self):
+        """Get status string for logging."""
+        return f"Best NME: {self.best_nme:.4f}% at epoch {self.best_epoch} | Patience: {self.counter}/{self.patience}"
+
+
 class LandmarkTrainer:
     """
     Trainer for landmark detection model.
@@ -85,6 +145,8 @@ class LandmarkTrainer:
             'val_mean_distance': [],
             'train_pck': [],
             'val_pck': [],
+            'train_nme': [],
+            'val_nme': [],
             'stage': [],
         }
 
@@ -144,6 +206,15 @@ class LandmarkTrainer:
         distances = torch.norm(pred_points - landmarks, dim=-1)
         mean_distance = distances.mean()
         pck = (distances <= self.pck_threshold).float().mean()
+        
+        # Compute NME (Normalized Mean Error)
+        # NME = MAE / inter_ocular_distance * 100
+        mae = torch.mean(torch.abs(coords_pred - landmarks_flat))
+        landmarks_reshaped = landmarks.view(landmarks.size(0), -1, 2)  # [B, 3, 2]
+        left_eye = landmarks_reshaped[:, 0, :]  # [B, 2]
+        right_eye = landmarks_reshaped[:, 1, :]  # [B, 2]
+        inter_ocular_dist = torch.sqrt(torch.sum((left_eye - right_eye) ** 2, dim=1)).mean()
+        nme = (mae / (inter_ocular_dist + 1e-8)) * 100  # Avoid division by zero
 
         return {
             'total_loss': total_loss,
@@ -151,6 +222,7 @@ class LandmarkTrainer:
             'coord_loss': coord_loss,
             'mean_distance': mean_distance,
             'pck': pck,
+            'nme': nme,
         }
 
     def train_epoch(self, train_loader):
@@ -163,6 +235,7 @@ class LandmarkTrainer:
             'coord_loss': 0.0,
             'mean_distance': 0.0,
             'pck': 0.0,
+            'nme': 0.0,
         }
         num_batches = 0
 
@@ -200,6 +273,7 @@ class LandmarkTrainer:
             'coord_loss': 0.0,
             'mean_distance': 0.0,
             'pck': 0.0,
+            'nme': 0.0,
         }
         num_batches = 0
 
@@ -248,9 +322,21 @@ class LandmarkTrainer:
         self.training_history = checkpoint.get('history', self.training_history)
 
     def train(self, train_loader, val_loader, num_epochs=None):
-        """Main staged training loop."""
+        """Main staged training loop with early stopping."""
         print(f"Training on device: {self.device}")
         print(f"Model parameters (trainable now): {sum(p.numel() for p in self.model.parameters() if p.requires_grad):,}")
+
+        # Get early stopping config
+        early_stop_cfg = self.config.get('early_stopping', {})
+        early_stop_enabled = early_stop_cfg.get('enabled', True)
+        early_stop_patience = int(early_stop_cfg.get('patience', 10))
+        early_stop_min_delta = float(early_stop_cfg.get('min_delta', 0.0001))
+        
+        if early_stop_enabled:
+            print(f"Early stopping: ENABLED (metric=NME, patience={early_stop_patience}, min_delta={early_stop_min_delta})")
+        else:
+            print("Early stopping: DISABLED")
+        print('-' * 100)
 
         total_planned_epochs = int(sum(int(s.get('epochs', 0)) for s in self.stages))
         if num_epochs is not None:
@@ -272,6 +358,12 @@ class LandmarkTrainer:
                 f"lr_head={stage_cfg.get('lr_head')} | lr_backbone={stage_cfg.get('lr_backbone')}"
             )
 
+            # Initialize early stopping for this stage
+            early_stopper = None
+            if early_stop_enabled:
+                early_stopper = EarlyStopping(patience=early_stop_patience, min_delta=early_stop_min_delta)
+
+            stage_start_epoch = global_epoch + 1
             for _ in range(stage_epochs):
                 global_epoch += 1
                 train_stats = self.train_epoch(train_loader)
@@ -287,21 +379,35 @@ class LandmarkTrainer:
                 self.training_history['val_mean_distance'].append(val_stats['mean_distance'])
                 self.training_history['train_pck'].append(train_stats['pck'])
                 self.training_history['val_pck'].append(val_stats['pck'])
+                self.training_history['train_nme'].append(train_stats['nme'])
+                self.training_history['val_nme'].append(val_stats['nme'])
                 self.training_history['stage'].append(stage_name)
+
+                # Get early stopping status
+                early_stop_status = ""
+                if early_stopper is not None:
+                    should_stop, is_best = early_stopper(val_stats['nme'].item(), global_epoch)
+                    early_stop_status = f" | NME: {val_stats['nme']:.4f}% | {early_stopper.get_status()}"
+                    
+                    if is_best:
+                        self.best_val_total_loss = val_stats['total_loss']
+                        self.save_checkpoint(global_epoch, stage_name=stage_name, is_best=True)
 
                 print(
                     f"Epoch {global_epoch:3d} | {stage_name:<24} | "
                     f"Train total: {train_stats['total_loss']:.6f} (h={train_stats['heatmap_loss']:.6f}, c={train_stats['coord_loss']:.6f}) | "
                     f"Val total: {val_stats['total_loss']:.6f} (h={val_stats['heatmap_loss']:.6f}, c={val_stats['coord_loss']:.6f}) | "
                     f"Val dist: {val_stats['mean_distance']:.6f} | Val PCK@{self.pck_threshold:.3f}: {val_stats['pck']:.4f}"
+                    f"{early_stop_status}"
                 )
 
-                is_best = val_stats['total_loss'] < self.best_val_total_loss
-                if is_best:
-                    self.best_val_total_loss = val_stats['total_loss']
-                    self.save_checkpoint(global_epoch, stage_name=stage_name, is_best=True)
-
                 self.save_checkpoint(global_epoch, stage_name=stage_name, is_best=False)
+
+                # Check early stopping
+                if early_stopper is not None and should_stop:
+                    print(f"✓ Early stopping triggered at epoch {global_epoch}")
+                    print(f"✓ Stage {stage_name} stopped early. {early_stopper.get_status()}")
+                    break
 
                 if num_epochs is not None and global_epoch >= int(num_epochs):
                     break

@@ -50,11 +50,11 @@ def draw_landmarks_on_image(
     thickness: int = -1,
 ) -> np.ndarray:
     """
-    Draw 5-point landmarks on image.
+    Draw 3-point landmarks on image.
     
     Args:
         image: Input image (H, W, 3) in RGB format
-        landmarks: Landmarks in original image coordinates (5, 2)
+        landmarks: Landmarks in original image coordinates (3, 2)
         color: RGB color for points (default: green)
         radius: Radius of landmark circles
         thickness: Thickness of circle (-1 for filled)
@@ -68,9 +68,7 @@ def draw_landmarks_on_image(
     landmark_names = [
         "Left Eye",
         "Right Eye",
-        "Nose",
-        "Left Mouth",
-        "Right Mouth"
+        "Nose"
     ]
     
     for i, (x, y) in enumerate(landmarks):
@@ -92,7 +90,7 @@ def draw_landmarks_normalized(
     
     Args:
         image: Input image (H, W, 3) in RGB format
-        landmarks_normalized: Landmarks in [0, 1] range (10, 2)
+        landmarks_normalized: Landmarks in [0, 1] range (3, 2)
         color: RGB color for points
         radius: Radius of landmark circles
         thickness: Thickness of circle
@@ -121,7 +119,7 @@ def visualize_batch(
     
     Args:
         images: Batch of images (B, 3, H, W) in [0, 1] range, RGB format
-        landmarks: Batch of landmarks (B, 5, 2) in [0, 1] range
+        landmarks: Batch of landmarks (B, 3, 2) in [0, 1] range
         num_samples: Number of samples to display
         figsize: Figure size for matplotlib
     """
@@ -136,7 +134,7 @@ def visualize_batch(
     for i in range(num_samples):
         # Get image and landmarks
         img = images[i].cpu().numpy()  # (3, H, W) in [0, 1]
-        lmk = landmarks[i].cpu().numpy()  # (10, 2) in [0, 1]
+        lmk = landmarks[i].cpu().numpy()  # (3, 2) in [0, 1]
         
         # Convert image to HWC format
         img = np.transpose(img, (1, 2, 0))  # (H, W, 3)
@@ -170,7 +168,7 @@ def save_sample_visualization(
     Args:
         output_path: Path to save visualization image
         images: Batch of images (B, 3, H, W) in [0, 1] range
-        landmarks: Batch of landmarks (B, 5, 2) in [0, 1] range
+        landmarks: Batch of landmarks (B, 3, 2) in [0, 1] range
         num_samples: Number of samples to save
     """
     num_samples = min(num_samples, len(images))
@@ -209,17 +207,15 @@ def print_landmarks_info(landmarks: np.ndarray) -> None:
     landmark_names = [
         "Left Eye X", "Left Eye Y",
         "Right Eye X", "Right Eye Y",
-        "Nose X", "Nose Y",
-        "Left Mouth X", "Left Mouth Y",
-        "Right Mouth X", "Right Mouth Y"
+        "Nose X", "Nose Y"
     ]
     
     print("\nLandmark Statistics:")
     print("-" * 50)
-    for i in range(5):
+    for i in range(3):
         for j in range(2):
             coord_name = "X" if j == 0 else "Y"
-            landmark_names_short = ["Left Eye", "Right Eye", "Nose", "Left Mouth", "Right Mouth"]
+            landmark_names_short = ["Left Eye", "Right Eye", "Nose"]
             name = f"{landmark_names_short[i]} {coord_name}"
             print(f"{name:20s} - Min: {landmarks[:, i, j].min():.2f}, "
                   f"Max: {landmarks[:, i, j].max():.2f}")

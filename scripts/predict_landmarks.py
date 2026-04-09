@@ -90,13 +90,13 @@ def main() -> None:
     input_tensor, scale, pad_x, pad_y, target_size = preprocess_image(image_rgb, image_size)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model, _ = create_model(device=device, num_landmarks=config["model"].get("num_landmarks", 5))
+    model, _ = create_model(device=device, num_landmarks=config["model"].get("num_landmarks", 3))
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
 
     with torch.no_grad():
-        pred = model(input_tensor.to(device)).cpu().numpy().reshape(5, 2)
+        pred = model(input_tensor.to(device)).cpu().numpy().reshape(3, 2)
 
     target_h, target_w = target_size
     pred[:, 0] = pred[:, 0] * target_w
@@ -109,7 +109,7 @@ def main() -> None:
     pred[:, 0] = np.clip(pred[:, 0], 0, w - 1)
     pred[:, 1] = np.clip(pred[:, 1], 0, h - 1)
 
-    names = ["L-Eye", "R-Eye", "Nose", "L-Mouth", "R-Mouth"]
+    names = ["L-Eye", "R-Eye", "Nose"]
     vis = image_rgb.copy()
     for i, (x, y) in enumerate(pred):
         xi, yi = int(round(x)), int(round(y))

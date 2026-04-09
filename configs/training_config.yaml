@@ -9,7 +9,7 @@ model:
 
 # Training Configuration
 training:
-  num_epochs: 35
+  num_epochs: 20
   batch_size: 16
   learning_rate: 0.001
   weight_decay: 0.0001
@@ -32,11 +32,13 @@ training:
       from_layer: 3
       lr_head: 0.0005
       lr_backbone: 0.0001
-    - name: stage3_full_finetune
-      epochs: 15
-      from_layer: 1
-      lr_head: 0.0002
-      lr_backbone: 0.00003
+
+# Early Stopping Configuration
+early_stopping:
+  enabled: true
+  metric: nme  # Normalized Mean Error (scale-invariant, standard for face alignment)
+  patience: 10  # Number of epochs without improvement before stopping
+  min_delta: 0.0001  # Minimum NME improvement to reset patience counter
 
 # Data Configuration
 data:

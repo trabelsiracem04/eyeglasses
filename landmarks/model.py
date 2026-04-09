@@ -39,7 +39,7 @@ class LandmarkDetectionNet(nn.Module):
     - heatmaps (optional): [B, num_landmarks, h, w]
     """
     
-    def __init__(self, num_landmarks=5, softmax_temperature=12.0):
+    def __init__(self, num_landmarks=3, softmax_temperature=12.0):
         super(LandmarkDetectionNet, self).__init__()
 
         self.num_landmarks = num_landmarks
@@ -156,13 +156,13 @@ class LandmarkDetectionNet(nn.Module):
         return coords
 
 
-def create_model(device=None, num_landmarks=5):
+def create_model(device=None, num_landmarks=3):
     """
     Factory function to create and initialize the model.
     
     Args:
         device: torch.device (CPU or CUDA). If None, auto-detects CUDA.
-        num_landmarks: Number of landmarks to detect (default 5)
+        num_landmarks: Number of landmarks to detect (default 3)
     
     Returns:
         model: LandmarkDetectionNet on specified device

@@ -11,14 +11,14 @@ from landmarks.model import create_model
 from landmarks.trainer import LandmarkTrainer
 
 
-def load_checkpoint_for_inference(checkpoint_path, device=None, num_landmarks=5):
+def load_checkpoint_for_inference(checkpoint_path, device=None, num_landmarks=3):
     """
     Load a checkpoint for inference.
     
     Args:
         checkpoint_path: Path to checkpoint file (e.g., 'checkpoints/checkpoint_epoch_010.pth')
         device: torch.device (CPU or CUDA). If None, auto-detects.
-        num_landmarks: Number of landmarks in the model (default: 5)
+        num_landmarks: Number of landmarks in the model (default: 3)
     
     Returns:
         model: Loaded model in evaluation mode
@@ -47,7 +47,7 @@ def load_checkpoint_for_inference(checkpoint_path, device=None, num_landmarks=5)
     return model, checkpoint
 
 
-def load_checkpoint_for_training(checkpoint_path, device=None, config=None, num_landmarks=5):
+def load_checkpoint_for_training(checkpoint_path, device=None, config=None, num_landmarks=3):
     """
     Load a checkpoint to resume training.
     
@@ -55,7 +55,7 @@ def load_checkpoint_for_training(checkpoint_path, device=None, config=None, num_
         checkpoint_path: Path to checkpoint file
         device: torch.device (CPU or CUDA). If None, auto-detects.
         config: Training config dict. If None, uses config from checkpoint.
-        num_landmarks: Number of landmarks (default: 5)
+        num_landmarks: Number of landmarks (default: 3)
     
     Returns:
         model: Loaded model
@@ -93,14 +93,14 @@ def load_checkpoint_for_training(checkpoint_path, device=None, config=None, num_
     return model, trainer, checkpoint
 
 
-def load_best_model(checkpoint_dir='checkpoints', device=None, num_landmarks=5):
+def load_best_model(checkpoint_dir='checkpoints', device=None, num_landmarks=3):
     """
     Load the best model (best_model.pth).
     
     Args:
         checkpoint_dir: Directory containing checkpoints (default: 'checkpoints')
         device: torch.device (CPU or CUDA). If None, auto-detects.
-        num_landmarks: Number of landmarks (default: 5)
+        num_landmarks: Number of landmarks (default: 3)
     
     Returns:
         model: Loaded best model in evaluation mode
@@ -110,7 +110,7 @@ def load_best_model(checkpoint_dir='checkpoints', device=None, num_landmarks=5):
     return load_checkpoint_for_inference(checkpoint_path, device=device, num_landmarks=num_landmarks)
 
 
-def load_epoch_checkpoint(epoch, checkpoint_dir='checkpoints', device=None, num_landmarks=5):
+def load_epoch_checkpoint(epoch, checkpoint_dir='checkpoints', device=None, num_landmarks=3):
     """
     Load a specific epoch checkpoint.
     
@@ -118,7 +118,7 @@ def load_epoch_checkpoint(epoch, checkpoint_dir='checkpoints', device=None, num_
         epoch: Epoch number (e.g., 10 for checkpoint_epoch_010.pth)
         checkpoint_dir: Directory containing checkpoints (default: 'checkpoints')
         device: torch.device (CPU or CUDA). If None, auto-detects.
-        num_landmarks: Number of landmarks (default: 5)
+        num_landmarks: Number of landmarks (default: 3)
     
     Returns:
         model: Loaded model in evaluation mode
