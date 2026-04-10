@@ -27,6 +27,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from face_detection.face_detector import FaceDetector
 from glasses.overlay import GlassesOverlay
 from landmarks.model import LandmarkDetectionNet
+from landmarks.celeba_data_loader import IMAGENET_MEAN, IMAGENET_STD
 
 
 class GlassesPipeline:
@@ -60,7 +61,7 @@ class GlassesPipeline:
             model_checkpoint: Path to trained landmark model checkpoint (.pth file)
             device: 'cpu', 'cuda', or None for auto-detection
             target_size: Image size for legacy run() method (default 224)
-            face_margin: (Deprecated - not used in new pipeline)
+            face_margin: Relative expansion around detected face bbox for inference crop
         """
         self.target_size = target_size
         self.face_margin = face_margin
@@ -87,15 +88,11 @@ class GlassesPipeline:
         image_shape: Tuple[int, int],
     ) -> Tuple[int, int, int, int]:
         """
-        Expand bbox with asymmetric margins and convert to square format.
-        
-        Provides more context to the model by expanding the face bbox asymmetrically:
-        - Top: +25% of face height
-        - Bottom: +15% of face height
-        - Left/Right: +12% of face width each side
-        
-        Then converts to square for consistency with training data.
-        Clamps to image boundaries.
+        Expand bbox proportionally while preserving CelebA aspect ratio (178:218).
+
+        Uses detected face size as baseline, then applies a configurable relative margin.
+        This avoids fixed-pixel crops that misalign landmarks on high-resolution photos.
+        Crop is shifted to stay inside image bounds.
         
         The expanded bbox (x1, y1) becomes the crop offset used in denormalization,
         ensuring accurate reverse transform back to original image coordinates.
@@ -105,39 +102,51 @@ class GlassesPipeline:
             image_shape: Image shape (height, width)
         
         Returns:
-            improved_bbox: Improved bbox (x1, y1, x2, y2) with expanded margins
+            expanded_bbox: Expanded bbox (x1, y1, x2, y2)
         """
         x1, y1, x2, y2 = bbox
         h_img, w_img = image_shape
-        
-        # Step 1: Expand with asymmetric margins
-        w = x2 - x1
-        h = y2 - y1
-        
-        # Asymmetric expansion ratios
-        top_margin = 0.25      # 25% above
-        bottom_margin = 0.15   # 15% below
-        side_margin = 0.12     # 12% on each side
-        
-        x1_exp = max(0, int(x1 - side_margin * w))
-        y1_exp = max(0, int(y1 - top_margin * h))
-        x2_exp = min(w_img, int(x2 + side_margin * w))
-        y2_exp = min(h_img, int(y2 + bottom_margin * h))
-        
-        # Step 2: Convert to square centered on face
-        w_exp = x2_exp - x1_exp
-        h_exp = y2_exp - y1_exp
-        size = max(w_exp, h_exp)
-        
-        cx = (x1_exp + x2_exp) // 2
-        cy = (y1_exp + y2_exp) // 2
-        
-        x1_sq = max(0, cx - size // 2)
-        y1_sq = max(0, cy - size // 2)
-        x2_sq = min(w_img, cx + size // 2)
-        y2_sq = min(h_img, cy + size // 2)
-        
-        return x1_sq, y1_sq, x2_sq, y2_sq
+
+        # Calculate face center and size
+        face_cx = (x1 + x2) / 2.0
+        face_cy = (y1 + y2) / 2.0
+        face_w = max(1.0, float(x2 - x1))
+        face_h = max(1.0, float(y2 - y1))
+
+        # Keep CelebA frame aspect ratio while scaling with detected face size.
+        celeba_w, celeba_h = 178.0, 218.0
+        base_scale = max(face_w / celeba_w, face_h / celeba_h)
+        margin_scale = 1.0 + max(0.0, float(self.face_margin))
+        target_w = min(float(w_img), celeba_w * base_scale * margin_scale)
+        target_h = min(float(h_img), celeba_h * base_scale * margin_scale)
+
+        # Initial centered box.
+        x1_exp = int(round(face_cx - target_w / 2.0))
+        y1_exp = int(round(face_cy - target_h / 2.0))
+        x2_exp = int(round(face_cx + target_w / 2.0))
+        y2_exp = int(round(face_cy + target_h / 2.0))
+
+        # Shift box if it spills outside image boundaries.
+        if x1_exp < 0:
+            x2_exp -= x1_exp
+            x1_exp = 0
+        if y1_exp < 0:
+            y2_exp -= y1_exp
+            y1_exp = 0
+        if x2_exp > w_img:
+            x1_exp -= (x2_exp - w_img)
+            x2_exp = w_img
+        if y2_exp > h_img:
+            y1_exp -= (y2_exp - h_img)
+            y2_exp = h_img
+
+        # Final clamp after shifts.
+        x1_exp = max(0, x1_exp)
+        y1_exp = max(0, y1_exp)
+        x2_exp = min(w_img, x2_exp)
+        y2_exp = min(h_img, y2_exp)
+
+        return x1_exp, y1_exp, x2_exp, y2_exp
     
     def _letterbox(
         self, 
@@ -194,6 +203,11 @@ class GlassesPipeline:
         
         # Convert to tensor: (H, W, 3) -> (3, H, W) -> normalize -> add batch dim
         tensor = torch.from_numpy(letterboxed.transpose(2, 0, 1)).float() / 255.0
+        
+        # Apply ImageNet normalization (same as training)
+        imagenet_mean = torch.from_numpy(IMAGENET_MEAN).view(3, 1, 1)
+        imagenet_std = torch.from_numpy(IMAGENET_STD).view(3, 1, 1)
+        tensor = (tensor - imagenet_mean) / imagenet_std
         tensor = tensor.unsqueeze(0)
         
         return tensor, scale, pad_x, pad_y
@@ -263,8 +277,9 @@ class GlassesPipeline:
         )
         
         # Calculate scale factors for coordinate mapping (SEPARATE for X and Y!)
-        scale_x = self.TRAINING_WIDTH / src_w
-        scale_y = self.TRAINING_HEIGHT / src_h
+        # These are DOWNSCALE factors from 224 back to original crop size
+        scale_x = src_w / self.TRAINING_WIDTH
+        scale_y = src_h / self.TRAINING_HEIGHT
         
         return resized, scale_x, scale_y
     
@@ -321,7 +336,8 @@ class GlassesPipeline:
         For backward compatibility. Use run_v2() for better results!
         
         Args:
-            image: Input image as NumPy array in RGB format (H, W, 3)
+            image: Input image as NumPy array in BGR format (H, W, 3)
+                   Typically from cv2.imread() which returns BGR by default
         
         Returns:
             landmarks: Facial landmarks in original image coordinates (3, 2)
@@ -330,7 +346,7 @@ class GlassesPipeline:
         if image is None or image.size == 0:
             return None
         
-        # Convert BGR to RGB if needed
+        # Convert BGR to RGB for face detection (always assume BGR input from cv2.imread)
         if image.ndim == 3 and image.shape[2] == 3:
             image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         else:
@@ -380,21 +396,21 @@ class GlassesPipeline:
     
     def run_v2(self, image: np.ndarray) -> Optional[np.ndarray]:
         """
-        NEW PIPELINE: Face Detection -> Resize to 224x224 -> Model
+        NEW PIPELINE: Face Detection -> Letterbox to 224x224 -> Model
         
-        Improved pipeline that gives the model the exact input size it was trained on.
+        Uses exact same preprocessing as training (letterbox with padding).
         Works correctly on ANY photo dimension!
         
         Workflow:
         1. Detect face using MTCNN
-        2. Expand bbox generously + convert to square
+        2. Expand bbox to 178x218 (centered on face)
         3. Crop face region
-        4. Resize directly to 224x224 (EXACT training size!)
+        4. Apply letterbox preprocessing to 224x224 (with padding, matching training)
         5. Run landmark model
-        6. Denormalize to original image coordinates using separate X/Y scale factors
+        6. Denormalize through letterbox -> crop -> original image coordinates
         
         Args:
-            image: Input image as NumPy array in RGB format (H, W, 3)
+            image: Input image as NumPy array in BGR format (from cv2.imread) (H, W, 3)
         
         Returns:
             landmarks: Facial landmarks in original image coordinates (3, 2)
@@ -403,7 +419,7 @@ class GlassesPipeline:
         if image is None or image.size == 0:
             return None
         
-        # Convert BGR to RGB if needed
+        # Convert BGR to RGB (standard for face detection)
         if image.ndim == 3 and image.shape[2] == 3:
             image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         else:
@@ -416,37 +432,55 @@ class GlassesPipeline:
         if raw_face_crop is None:
             return None
         
-        # Step 2: Expand bbox generously + square
+        # Step 2: Expand bbox to 178x218
         x1, y1, x2, y2 = self._expand_and_square_bbox(raw_bbox, image_rgb.shape[:2])
         
         if x2 <= x1 or y2 <= y1:
             return None
         
-        # Step 3: Crop face region
+        # Step 3: Crop face region from original image
         face_crop = image_rgb[y1:y2, x1:x2]
         
         if face_crop.size == 0 or face_crop.shape[0] < 10 or face_crop.shape[1] < 10:
             return None
         
-        # Step 4: RESIZE TO TRAINING SIZE (key difference!)
-        resized, scale_x, scale_y = self._resize_to_training_size(face_crop)
+        # Step 4: Apply LETTERBOX preprocessing (matching training exactly!)
+        # This resizes with padding to 224x224, transforming landmarks accordingly
+        letterboxed, scale, pad_x, pad_y = self._letterbox(
+            face_crop, (self.TRAINING_HEIGHT, self.TRAINING_WIDTH)
+        )
         
-        # Step 5: Normalize and create tensor
-        tensor = torch.from_numpy(resized.transpose(2, 0, 1)).float() / 255.0
+        # Step 5: Normalize and create tensor (with ImageNet normalization to match training)
+        tensor = torch.from_numpy(letterboxed.transpose(2, 0, 1)).float() / 255.0
+        
+        # Apply ImageNet normalization (same as training)
+        imagenet_mean = torch.from_numpy(IMAGENET_MEAN).view(3, 1, 1)
+        imagenet_std = torch.from_numpy(IMAGENET_STD).view(3, 1, 1)
+        tensor = (tensor - imagenet_mean) / imagenet_std
         tensor = tensor.unsqueeze(0)
         
         # Step 6: Inference
         with torch.no_grad():
             pred_norm = self.model(tensor.to(self.device)).cpu().numpy().reshape(3, 2)
         
-        # Step 7: Denormalize to original coordinates (FIXED: now uses separate scale factors!)
-        pred_in_original = self._denormalize_v2(
+        # Step 7: Denormalize through letterbox -> crop -> original image coordinates
+        # This reverses: [0,1] -> letterbox space -> crop space -> original image space
+        pred_in_crop = self._denormalize_landmarks(
             pred_norm,
-            scale_x,
-            scale_y,
-            (x1, y1),
-            (original_h, original_w)
+            scale,
+            pad_x,
+            pad_y,
+            (face_crop.shape[0], face_crop.shape[1])
         )
+        
+        # Step 8: Map from crop coordinates to original image coordinates
+        pred_in_original = pred_in_crop.copy()
+        pred_in_original[:, 0] += x1
+        pred_in_original[:, 1] += y1
+        
+        # Clip to valid bounds
+        pred_in_original[:, 0] = np.clip(pred_in_original[:, 0], 0, original_w - 1)
+        pred_in_original[:, 1] = np.clip(pred_in_original[:, 1], 0, original_h - 1)
         
         return pred_in_original
     
@@ -509,7 +543,8 @@ class GlassesPipeline:
             result_rgb: Output image with glasses, or None if no face detected
             landmarks: Predicted landmarks (3, 2), or None if no face detected
         """
-        landmarks = self.run_v2(image_rgb)
+        image_bgr = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2BGR)
+        landmarks = self.run_v2(image_bgr)
         if landmarks is None:
             return None, None
 

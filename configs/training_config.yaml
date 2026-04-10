@@ -8,9 +8,10 @@ model:
   pretrained: true
 
 # Training Configuration
+
 training:
-  num_epochs: 20
-  batch_size: 16
+  num_epochs: 13
+  batch_size: 32
   learning_rate: 0.001
   weight_decay: 0.0001
   optimizer: adamw
@@ -23,12 +24,12 @@ training:
   mixed_precision: true
   stages:
     - name: stage1_head_warmup
-      epochs: 5
+      epochs: 3
       freeze_backbone: true
       lr_head: 0.001
       lr_backbone: 0.0
     - name: stage2_partial_unfreeze
-      epochs: 15
+      epochs: 10
       from_layer: 3
       lr_head: 0.0005
       lr_backbone: 0.0001
@@ -37,13 +38,13 @@ training:
 early_stopping:
   enabled: true
   metric: nme  # Normalized Mean Error (scale-invariant, standard for face alignment)
-  patience: 10  # Number of epochs without improvement before stopping
+  patience: 7  # Number of epochs without improvement before stopping
   min_delta: 0.0001  # Minimum NME improvement to reset patience counter
 
 # Data Configuration
 data:
   dataset: celeba
-  subset_size: null  # null = use all available samples
+  subset_size: 50000  # Use 50k images (25% of full dataset)
   filter_eyeglasses: true
   image_size: 224
   normalization: true

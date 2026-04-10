@@ -43,6 +43,7 @@ class EarlyStopping:
             - should_stop: True if patience exceeded
             - is_best_epoch: True if this is new best NME
         """
+        val_nme = float(val_nme)
         is_best_epoch = False
         
         if val_nme < self.best_nme - self.min_delta:
@@ -386,7 +387,7 @@ class LandmarkTrainer:
                 # Get early stopping status
                 early_stop_status = ""
                 if early_stopper is not None:
-                    should_stop, is_best = early_stopper(val_stats['nme'].item(), global_epoch)
+                    should_stop, is_best = early_stopper(val_stats['nme'], global_epoch)
                     early_stop_status = f" | NME: {val_stats['nme']:.4f}% | {early_stopper.get_status()}"
                     
                     if is_best:

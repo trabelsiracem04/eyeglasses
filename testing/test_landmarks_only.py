@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Test Landmarks Model ALONE on User Photo
+Test Landmarks Model on any Photo
 
-Detects face, crops it, then runs landmark detection on the cropped face.
+Takes any photo, resizes to 224x224, and runs landmark detection.
 Outputs: landmarks coordinates and visualization image.
 
 Usage:
@@ -21,27 +21,25 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from landmarks.model import create_model
 from landmarks.checkpoint_loader import load_best_model
-from face_detection.face_detector import FaceDetector
+from landmarks.celeba_data_loader import IMAGENET_MEAN, IMAGENET_STD
 from utils.visualization import draw_landmarks_on_image
 
 
 def test_landmarks_only(image_path: str) -> None:
     """
-    Test landmark detection on cropped face from user photo.
+    Test landmark detection on any photo.
     
     Steps:
     1. Load image
-    2. Detect face and crop
-    3. Run landmark detection on crop
-    4. Map landmarks back to original image
-    5. Save visualization
-    6. Output landmark coordinates
+    2. Resize to 224x224
+    3. Run landmark detection
+    4. Save visualization
+    5. Output landmark coordinates
     """
     
     print("\n" + "="*80)
-    print("LANDMARKS MODEL TEST (No Face Detection in Pipeline)")
+    print("LANDMARKS MODEL TEST")
     print("="*80 + "\n")
     
     # Validate image
@@ -57,72 +55,54 @@ def test_landmarks_only(image_path: str) -> None:
         return
     
     original_image = image.copy()
-    print(f"[INFO] Image size: {image.shape[1]}x{image.shape[0]}")
+    print(f"[INFO] Original image size: {image.shape[1]}x{image.shape[0]}")
     
-    # Step 1: Detect face
-    print("\n[STEP 1] Detecting face...")
-    face_detector = FaceDetector()
-    faces = face_detector.detect(image)
-    
-    if not faces:
-        print("[ERROR] No face detected in image")
-        return
-    
-    # Use first face
-    bbox = faces[0]
-    x1, y1, x2, y2 = bbox
-    print(f"[INFO] Face detected at: ({x1}, {y1}, {x2}, {y2})")
-    
-    # Crop face
-    face_crop = image[y1:y2, x1:x2]
-    print(f"[INFO] Face crop size: {face_crop.shape[1]}x{face_crop.shape[0]}")
-    
-    # Step 2: Load model
-    print("\n[STEP 2] Loading landmark model...")
+    # Load model
+    print("\n[STEP 1] Loading landmark model...")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model, _ = load_best_model(device=device, num_landmarks=3)
     model.eval()
     print(f"[INFO] Model loaded on {device}")
     
-    # Step 3: Resize crop to model input size
+    # Resize to 224x224
     input_size = 224
-    face_resized = cv2.resize(face_crop, (input_size, input_size))
+    image_resized = cv2.resize(image, (input_size, input_size))
+    print(f"[INFO] Resized to: {input_size}x{input_size}")
     
-    # Normalize
-    face_tensor = torch.from_numpy(face_resized).permute(2, 0, 1).float() / 255.0
-    face_tensor = face_tensor.unsqueeze(0).to(device)
+    # Normalize with ImageNet normalization
+    image_tensor = torch.from_numpy(image_resized).permute(2, 0, 1).float() / 255.0
+    imagenet_mean = torch.from_numpy(IMAGENET_MEAN).view(3, 1, 1)
+    imagenet_std = torch.from_numpy(IMAGENET_STD).view(3, 1, 1)
+    image_tensor = (image_tensor - imagenet_mean) / imagenet_std
+    image_tensor = image_tensor.unsqueeze(0).to(device)
     
-    # Step 4: Run inference
-    print("\n[STEP 3] Detecting landmarks on cropped face...")
+    # Run inference
+    print("\n[STEP 2] Detecting landmarks...")
     with torch.no_grad():
-        heatmaps = model(face_tensor)
+        output = model(image_tensor)
     
-    # Extract landmark coordinates from heatmaps
-    landmarks = []
-    for i in range(3):
-        heatmap = heatmaps[0, i].cpu().numpy()
-        y_coord, x_coord = np.unravel_index(heatmap.argmax(), heatmap.shape)
-        landmarks.append([x_coord, y_coord])
+    # Extract landmark coordinates
+    output_np = output[0].cpu().numpy()
+    landmarks_normalized = output_np.reshape(3, 2)
+    print(f"[INFO] Landmarks detected (normalized 0-1): {landmarks_normalized}")
     
-    landmarks = np.array(landmarks)
-    print(f"[INFO] Landmarks detected (model output space): {landmarks}")
+    # Map to resized image coordinates
+    landmarks_resized = landmarks_normalized * np.array([input_size, input_size])
+    print(f"[INFO] Landmarks in 224x224 image: {landmarks_resized}")
     
-    # Map back to crop coordinates
-    scale_x = face_crop.shape[1] / input_size
-    scale_y = face_crop.shape[0] / input_size
-    landmarks_crop = landmarks * np.array([[scale_x, scale_y]])
-    print(f"[INFO] Landmarks in crop space: {landmarks_crop}")
-    
-    # Map to original image coordinates
-    landmarks_original = landmarks_crop + np.array([[x1, y1]])
+    # Scale back to original image size
+    scale_x = original_image.shape[1] / input_size
+    scale_y = original_image.shape[0] / input_size
+    landmarks_original = landmarks_resized * np.array([scale_x, scale_y])
     print(f"[INFO] Landmarks in original image: {landmarks_original}")
     
-    # Step 5: Visualize
-    print("\n[STEP 4] Creating visualization...")
+    # Visualize
+    print("\n[STEP 3] Creating visualization...")
     vis_image = draw_landmarks_on_image(
         original_image.copy(),
         landmarks_original,
-        landmark_names=["Left Eye", "Right Eye", "Nose"]
+        color=(0, 255, 0),
+        radius=5
     )
     
     # Save
@@ -136,8 +116,8 @@ def test_landmarks_only(image_path: str) -> None:
     print("RESULTS SUMMARY")
     print("="*80)
     print(f"Image: {image_path}")
-    print(f"Face detected: Yes (size: {face_crop.shape[1]}x{face_crop.shape[0]})")
-    print(f"\nLandmarks (pixel coordinates):")
+    print(f"Original size: {original_image.shape[1]}x{original_image.shape[0]}")
+    print(f"\nLandmarks (pixel coordinates in original image):")
     landmark_names = ["Left Eye", "Right Eye", "Nose"]
     for i, (name, coord) in enumerate(zip(landmark_names, landmarks_original)):
         print(f"  {i+1}. {name}: x={coord[0]:.1f}, y={coord[1]:.1f}")

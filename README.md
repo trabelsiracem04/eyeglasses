@@ -90,35 +90,47 @@ early_stopping:
 ```
 glasses_ai/
 ├── app/
-│   ├── pipeline.py              # Main detection pipeline
-│   └── face_detector.py         # MTCNN face detection
+│   └── pipeline.py                  # Main detection pipeline
+├── face_detection/
+│   └── face_detector.py             # MTCNN face detection
 ├── landmarks/
-│   ├── model.py                 # ResNet18 landmark model
-│   ├── trainer.py               # Training + early stopping
-│   ├── train_marks.py           # Training entry point
-│   ├── test_marks.py            # Dataset evaluation
-│   ├── celeba_data_loader.py    # CelebA data loading
-│   └── checkpoint_loader.py     # Model checkpoint loading
+│   ├── model.py                     # ResNet18 landmark model
+│   ├── trainer.py                   # Training + early stopping
+│   ├── train_marks.py               # Training entry point
+│   ├── test_marks.py                # Dataset evaluation
+│   ├── celeba_data_loader.py        # CelebA data loading
+│   └── checkpoint_loader.py         # Model checkpoint loading
 ├── glasses/
-│   ├── overlay.py               # Glasses overlay engine
-│   └── styles/                  # Eyeglasses designs
-├── testing/                     # User testing scripts
-│   ├── test_landmarks_only.py
-│   ├── test_landmarks_with_detection.py
-│   ├── test_glasses_on_photo.py
-│   └── README.md
-├── testing_output/              # Test results
-├── configs/
-│   └── training_config.yaml     # Training configuration
-├── checkpoints/
-│   └── best_model.pth           # Trained model
+│   ├── overlay.py                   # Glasses overlay engine
+│   └── styles/                      # Eyeglasses designs
 ├── utils/
-│   ├── metrics.py               # NME, MAE, MSE, PCK computation
-│   └── visualization.py         # Landmark visualization
+│   ├── metrics.py                   # NME, MAE, MSE, PCK computation
+│   └── visualization.py             # Landmark visualization
+├── scripts/                         # Utility and CLI scripts
+│   ├── train_landmarks.py           # Training entry point CLI
+│   ├── run_pipeline.py              # Inference pipeline CLI
+│   ├── predict_landmarks.py         # Single-image prediction
+│   ├── test_face_detector.py        # Face detection tests
+│   ├── test_celeba_integration.py   # CelebA data validation
+│   ├── run_celeba_dataloader.py     # Data loader inspection
+│   ├── batch_test_landmarks.py      # Batch testing on CelebA
+│   ├── example_usage.py             # Usage examples
+│   ├── overlay_glasses.py           # CLI glasses overlay tool
+│   └── verify_asymmetric_expansion.py # Coordinate transform verification
+├── testing/                         # User testing scripts
+│   ├── test_landmarks_only.py       # Test landmarks model alone
+│   ├── test_landmarks_with_detection.py # Test face + landmarks
+│   ├── test_glasses_on_photo.py     # Test full pipeline
+│   └── README.md                    # Testing guide
+├── testing_output/                  # Test results directory
+├── configs/
+│   └── training_config.yaml         # Training configuration
+├── checkpoints/
+│   └── best_model.pth               # Trained model checkpoint
 ├── data/
-│   ├── celebA_dataset/          # 50k training images
-│   └── eyeglasses/              # Glasses styles
-└── README.md                    # This file
+│   ├── celebA_dataset/              # 50k training images
+│   └── eyeglasses/                  # Glasses overlay styles
+└── README.md                        # This file
 ```
 
 ## Key Features

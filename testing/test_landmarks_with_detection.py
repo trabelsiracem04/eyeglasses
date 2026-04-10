@@ -55,31 +55,28 @@ def test_landmarks_with_detection(image_path: str) -> None:
     
     # Initialize pipeline
     print("\n[STEP 1] Initializing pipeline...")
-    pipeline = GlassesPipeline()
+    pipeline = GlassesPipeline(model_checkpoint="checkpoints/best_model.pth")
     print("[INFO] Pipeline ready")
     
-    # Detect face and landmarks
-    print("\n[STEP 2] Detecting face...")
-    face_detected = pipeline.face_detector.detect(image)
-    if not face_detected:
+    # Detect face and landmarks using run_v2 (NEW pipeline)
+    print("\n[STEP 2] Detecting face and landmarks...")
+    landmarks = pipeline.run_v2(image)
+    
+    if landmarks is None:
         print("[ERROR] No face detected in image")
         return
     
-    print(f"[INFO] Face detected: {len(face_detected)} face(s) found")
-    
-    print("\n[STEP 3] Detecting landmarks...")
-    result = pipeline.detect_landmarks(image)
-    
-    if result is None or result.get("landmarks") is None:
-        print("[ERROR] Failed to detect landmarks")
-        return
-    
-    landmarks = result["landmarks"]
-    print(f"[INFO] Landmarks detected: {landmarks.shape}")
+    print(f"[INFO] Landmarks detected: shape {landmarks.shape}")
     
     # Visualize
-    print("\n[STEP 4] Creating visualization...")
-    vis_image = result.get("visualization", image.copy())
+    print("\n[STEP 3] Creating visualization...")
+    from utils.visualization import draw_landmarks_on_image
+    vis_image = draw_landmarks_on_image(
+        image.copy(),
+        landmarks,
+        color=(0, 255, 0),
+        radius=5
+    )
     
     # Save
     output_path = Path("testing_output") / f"{image_path.stem}_landmarks_detection.jpg"

@@ -108,7 +108,7 @@ def main() -> None:
     # Run pipeline
     print("\n[*] Running detection & landmark prediction...")
     try:
-        landmarks = pipeline.run(image_rgb)
+        landmarks = pipeline.run(image_bgr)
     except Exception as e:
         print(f"ERROR: Pipeline inference failed: {e}")
         sys.exit(1)

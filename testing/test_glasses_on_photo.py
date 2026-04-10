@@ -56,31 +56,22 @@ def test_full_pipeline(image_path: str) -> None:
     
     # Initialize pipeline and overlay
     print("\n[STEP 1] Initializing pipeline and overlay...")
-    pipeline = GlassesPipeline()
+    pipeline = GlassesPipeline(model_checkpoint="checkpoints/best_model.pth")
     overlay = GlassesOverlay()
     print("[INFO] Pipeline ready")
     
-    # Detect face and landmarks
-    print("\n[STEP 2] Detecting face...")
-    face_detected = pipeline.face_detector.detect(image)
-    if not face_detected:
+    # Detect face and landmarks using run_v2 (NEW pipeline)
+    print("\n[STEP 2] Detecting face and landmarks...")
+    landmarks = pipeline.run_v2(image)
+    
+    if landmarks is None:
         print("[ERROR] No face detected in image")
         return
     
-    print(f"[INFO] Face detected")
-    
-    print("\n[STEP 3] Detecting landmarks...")
-    result = pipeline.detect_landmarks(image)
-    
-    if result is None or result.get("landmarks") is None:
-        print("[ERROR] Failed to detect landmarks")
-        return
-    
-    landmarks = result["landmarks"]
     print(f"[INFO] Landmarks detected")
     
     # Get available glasses styles
-    print("\n[STEP 4] Loading glasses metadata...")
+    print("\n[STEP 3] Loading glasses metadata...")
     glasses_metadata = overlay.glasses_metadata
     if not glasses_metadata:
         print("[ERROR] No glasses styles available")
@@ -91,17 +82,22 @@ def test_full_pipeline(image_path: str) -> None:
         print(f"  {i}. {style_name}")
     
     # Apply glasses for each style
-    print("\n[STEP 5] Applying glasses overlays...")
+    print("\n[STEP 4] Applying glasses overlays...")
     results = {}
     output_dir = Path("testing_output")
     output_dir.mkdir(parents=True, exist_ok=True)
     
     for style_name in glasses_metadata.keys():
         print(f"  - Applying {style_name}...")
-        result_image = overlay.apply_glasses(
+        # Extract eye coordinates
+        left_eye = tuple(landmarks[0])  # [x, y]
+        right_eye = tuple(landmarks[1])  # [x, y]
+        
+        result_image = overlay.overlay(
             image.copy(),
-            landmarks,
-            style_name=style_name
+            left_eye=left_eye,
+            right_eye=right_eye,
+            glasses_id=style_name
         )
         results[style_name] = result_image
         
@@ -114,21 +110,25 @@ def test_full_pipeline(image_path: str) -> None:
     
     # Create grid visualization (if multiple styles)
     if len(results) > 1:
-        print("\n[STEP 6] Creating grid visualization...")
+        print("\n[STEP 5] Creating grid visualization...")
         images_list = list(results.values())
-        grid_height = (len(images_list) + 1) // 2
         
         # Resize all images to same size for grid
-        target_size = (400, 400)
+        target_size = (300, 300)
         resized_images = [cv2.resize(img, target_size) for img in images_list]
         
-        # Create grid
-        row1 = np.hstack(resized_images[:2]) if len(resized_images) >= 2 else resized_images[0]
-        if len(resized_images) > 2:
-            row2 = np.hstack(resized_images[2:])
-            grid = np.vstack([row1, row2])
-        else:
-            grid = row1
+        # Create grid - arrange in 2 columns
+        rows = []
+        for i in range(0, len(resized_images), 2):
+            if i + 1 < len(resized_images):
+                row = np.hstack([resized_images[i], resized_images[i+1]])
+            else:
+                # Single image in last row - pad with blank
+                row = np.hstack([resized_images[i], np.ones_like(resized_images[i]) * 255])
+            rows.append(row)
+        
+        # Stack rows vertically
+        grid = np.vstack(rows)
         
         # Save grid
         grid_path = output_dir / f"{image_path.stem}_glasses_grid.jpg"

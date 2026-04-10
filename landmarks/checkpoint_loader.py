@@ -39,7 +39,7 @@ def load_checkpoint_for_inference(checkpoint_path, device=None, num_landmarks=3)
     model.load_state_dict(checkpoint['model_state_dict'])
     model.eval()
     
-    print(f"✓ Model loaded from {checkpoint_path}")
+    print(f"[OK] Model loaded from {checkpoint_path}")
     print(f"  Epoch: {checkpoint.get('epoch', 'N/A')}")
     print(f"  Stage: {checkpoint.get('stage', 'N/A')}")
     print(f"  Best validation loss: {checkpoint.get('best_val_total_loss', 'N/A'):.6f}")
@@ -85,7 +85,7 @@ def load_checkpoint_for_training(checkpoint_path, device=None, config=None, num_
     # Restore state
     trainer.load_checkpoint(checkpoint_path)
     
-    print(f"✓ Checkpoint loaded for training: {checkpoint_path}")
+    print(f"[OK] Checkpoint loaded for training: {checkpoint_path}")
     print(f"  Epoch: {checkpoint.get('epoch', 'N/A')}")
     print(f"  Stage: {checkpoint.get('stage', 'N/A')}")
     print(f"  Best validation loss: {checkpoint.get('best_val_total_loss', 'N/A'):.6f}")
