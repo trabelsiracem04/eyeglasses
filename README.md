@@ -10,6 +10,16 @@ This project converts a 5-landmark facial detection model to a 3-landmark model 
 2. **Landmark Detection** → ResNet18-based heatmap model to find 3 facial landmarks
 3. **Glasses Overlay** → Applies virtual eyeglasses based on eye landmarks
 
+## Web Application
+
+A modern **3-page Virtual Glasses Try-On SPA** built with React + FastAPI:
+
+- **Page 1 (Upload):** Upload photo + browse 11 glasses styles
+- **Page 2 (Details):** View glasses details with Previous/Next navigation
+- **Page 3 (Result):** Before/after slider + download result
+
+See `web/README.md` for setup and usage instructions.
+
 ## Quick Start
 
 ### Installation
