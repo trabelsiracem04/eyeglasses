@@ -21,16 +21,19 @@ from utils.apply_glasses_to_photo import apply_glasses_to_photo
 router = APIRouter(prefix="/api", tags=["tryon"])
 
 # Load glasses metadata for validation
-GLASSES_METADATA_PATH = Path(__file__).parent.parent.parent.parent / "data" / "eyeglasses" / "metadata" / "glasses.json"
+# Use new extended glasses_data.json as single source of truth
+GLASSES_DATA_PATH = Path(__file__).parent.parent / "glasses_data.json"
 CHECKPOINT_PATH = Path(__file__).parent.parent.parent.parent / "checkpoints" / "best_model.pth"
 
 def load_glasses_metadata():
-    """Load glasses metadata from JSON file"""
+    """Load glasses metadata from JSON file - returns dict keyed by ID for fast lookup"""
     try:
-        with open(GLASSES_METADATA_PATH, 'r') as f:
-            return json.load(f)
+        with open(GLASSES_DATA_PATH, 'r') as f:
+            glasses_list = json.load(f)
+            # Convert list to dict keyed by ID for validation
+            return {g["id"]: g for g in glasses_list}
     except Exception as e:
-        print(f"Error loading glasses metadata: {e}")
+        print(f"Error loading glasses metadata from {GLASSES_DATA_PATH}: {e}")
         return {}
 
 def image_to_base64(image_bgr):

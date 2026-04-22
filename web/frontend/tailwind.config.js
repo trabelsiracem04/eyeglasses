@@ -7,35 +7,38 @@ export default {
   theme: {
     extend: {
       colors: {
-        navy: '#1a2f4a',
-        charcoal: '#2d3e50',
-        dark: '#0f1419',
-        gold: '#c9a961',
-        'light-bg': '#f8f9fa',
-        'border-light': '#e0e4e8',
+        'bg-primary': '#FAF7F2',
+        'bg-secondary': '#F2EDE4',
+        'bg-dark': '#1C1410',
+        'bg-dark-hover': '#2A1F18',
+        accent: '#8B5E3C',
+        'accent-hover': '#7A5234',
+        'accent-light': '#C4956A',
+        'text-primary': '#1C1410',
+        'text-secondary': '#6B5744',
+        'text-muted': '#A08070',
+        'text-on-dark': '#FAF7F2',
+        border: '#E0D5C8',
+        'border-strong': '#B8A89A',
       },
       fontFamily: {
-        inter: ['Inter', 'system-ui', 'sans-serif'],
-      },
-      spacing: {
-        '128': '32rem',
-        '144': '36rem',
+        cormorant: ['Cormorant Garamond', 'serif'],
+        jost: ['Jost', 'sans-serif'],
+        sans: ['Jost', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        'sm-premium': '0 2px 8px rgba(0, 0, 0, 0.08)',
-        'md-premium': '0 4px 16px rgba(0, 0, 0, 0.12)',
-        'lg-premium': '0 8px 24px rgba(0, 0, 0, 0.16)',
-        'xl-premium': '0 12px 32px rgba(0, 0, 0, 0.20)',
+        'sm-warm': '0 1px 3px rgba(28,20,16,0.06)',
+        'md-warm': '0 4px 16px rgba(28,20,16,0.10)',
+        'lg-warm': '0 8px 32px rgba(28,20,16,0.14)',
       },
       borderRadius: {
-        'premium': '12px',
-        'premium-lg': '16px',
+        premium: '4px',
+        'premium-lg': '4px',
       },
       maxWidth: {
-        'container': '1400px',
+        container: '1280px',
       },
     },
   },
   plugins: [],
 }
-

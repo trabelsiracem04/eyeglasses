@@ -1,66 +1,46 @@
-import { useContext } from 'react'
-import { SessionContext } from '../contexts/SessionContext'
+import { Link, useLocation } from 'react-router-dom'
 
 export default function Header() {
-  const { currentPage } = useContext(SessionContext)
+  const location = useLocation()
 
-  const steps = [
-    { page: 1, label: 'Upload', icon: '📸' },
-    { page: 2, label: 'Select', icon: '👓' },
-    { page: 3, label: 'Try On', icon: '✨' },
+  const navItems = [
+    { path: '/glasses', label: 'Catalog' },
   ]
 
   return (
-    <header className="bg-gradient-to-r from-navy via-charcoal to-dark shadow-lg-premium sticky top-0 z-50">
-      <div className="max-w-full mx-auto px-6 md:px-8 py-6">
-        {/* Top row: Logo + Title */}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-gold/10 border border-gold/30">
-            <span className="text-lg">👓</span>
-          </div>
-          
-          <div>
-            <h1 className="text-white text-2xl md:text-3xl font-bold tracking-tight">
-              Virtual Glasses Try-On
-            </h1>
-            <p className="text-gold/70 text-xs md:text-sm font-medium">
-              Find your perfect pair
-            </p>
-          </div>
-        </div>
+    <header className="bg-bg-dark sticky top-0 z-50 border-b border-[rgba(250,247,242,0.1)]">
+      <div className="max-w-container mx-auto px-6 md:px-8 py-6">
+        {/* Logo + Title */}
+        <div className="flex items-center justify-between">
+          <Link to="/glasses" className="no-underline hover:no-underline">
+            <div>
+              <h1 className="font-cormorant text-text-on-dark text-3xl md:text-4xl font-medium tracking-[0.15em] uppercase leading-none">
+                VIRTUGLASS
+              </h1>
+              <p className="font-jost text-[11px] md:text-xs font-light text-[rgba(250,247,242,0.75)] mt-1 tracking-[0.04em]">
+                Luxury Virtual Try-On
+              </p>
+            </div>
+          </Link>
 
-        {/* Breadcrumbs */}
-        <div className="flex items-center justify-center gap-2 md:gap-4">
-          {steps.map((step, index) => (
-            <div key={step.page} className="flex items-center gap-2 md:gap-4">
-              {/* Step */}
-              <div
+          {/* Navigation Links */}
+          <nav className="flex items-center gap-8">
+            {navItems.map((item) => (
+              <Link
+                key={item.path}
+                to={item.path}
                 className={`
-                  flex items-center gap-2 px-3 md:px-4 py-2 rounded-lg transition-all duration-200
-                  ${currentPage === step.page
-                    ? 'bg-gold/20 border border-gold/50 text-gold'
-                    : currentPage > step.page
-                    ? 'bg-green-500/20 border border-green-500/50 text-green-300'
-                    : 'bg-gray-600/20 border border-gray-500/30 text-gray-400'
+                  no-underline hover:no-underline pb-1 text-sm font-jost font-normal transition-colors duration-200
+                  ${location.pathname === item.path
+                    ? 'text-text-on-dark border-b border-[rgba(250,247,242,0.8)]'
+                    : 'text-[rgba(250,247,242,0.86)] hover:text-text-on-dark hover:border-b hover:border-[rgba(250,247,242,0.55)]'
                   }
                 `}
               >
-                <span className="text-lg">{step.icon}</span>
-                <span className="font-semibold text-sm md:text-base">{step.label}</span>
-                {currentPage === step.page && (
-                  <span className="ml-1 text-xs">●</span>
-                )}
-                {currentPage > step.page && (
-                  <span className="ml-1">✓</span>
-                )}
-              </div>
-
-              {/* Separator */}
-              {index < steps.length - 1 && (
-                <div className="text-gray-500 text-lg md:text-2xl">→</div>
-              )}
-            </div>
-          ))}
+                {item.label}
+              </Link>
+            ))}
+          </nav>
         </div>
       </div>
     </header>

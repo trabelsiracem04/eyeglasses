@@ -60,9 +60,9 @@ export default function BeforeAfterSlider({ beforeImage, afterImage }) {
       onMouseDown={handleMouseDown}
       onTouchStart={handleTouchStart}
       className={`
-        relative w-full h-full overflow-hidden rounded-premium-lg shadow-lg-premium
-        border border-gold/30 cursor-col-resize select-none
-        bg-charcoal
+        relative w-full h-full overflow-hidden rounded-premium shadow-sm-warm
+        border border-border cursor-col-resize select-none
+        bg-white
         ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}
       `}
     >
@@ -88,12 +88,14 @@ export default function BeforeAfterSlider({ beforeImage, afterImage }) {
 
       {/* Slider Handle */}
       <div
-        className="absolute top-0 bottom-0 w-1 bg-gold cursor-col-resize transition-shadow duration-200 hover:shadow-lg"
+        className="absolute top-0 bottom-0 w-[2px] bg-bg-dark cursor-col-resize"
         style={{ left: `${sliderPosition}%`, transform: 'translateX(-50%)' }}
       >
         {/* Handle Circle */}
-        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-12 h-12 bg-gold rounded-full shadow-md-premium flex items-center justify-center">
-          <div className="flex gap-1 text-dark">
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-10 h-10 bg-bg-dark rounded-full shadow-sm-warm flex items-center justify-center">
+          <div className="w-2 h-2 rounded-full bg-text-on-dark"></div>
+          <div className="sr-only">Drag handle</div>
+          <div className="hidden">
             <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
               <path d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" />
             </svg>
@@ -105,10 +107,10 @@ export default function BeforeAfterSlider({ beforeImage, afterImage }) {
       </div>
 
       {/* Labels */}
-      <div className="absolute top-4 left-4 text-white font-bold uppercase tracking-wide opacity-70 pointer-events-none" style={{ fontSize: '12px' }}>
+      <div className="absolute top-4 left-4 text-text-muted font-jost font-medium uppercase tracking-[0.08em] pointer-events-none text-[11px]">
         Before
       </div>
-      <div className="absolute top-4 right-4 text-white font-bold uppercase tracking-wide opacity-70 pointer-events-none" style={{ fontSize: '12px' }}>
+      <div className="absolute top-4 right-4 text-text-muted font-jost font-medium uppercase tracking-[0.08em] pointer-events-none text-[11px]">
         With Glasses
       </div>
     </div>

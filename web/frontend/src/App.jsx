@@ -1,33 +1,35 @@
-import { SessionProvider } from './contexts/SessionContext'
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { AppProvider } from './contexts/AppContext'
 import Header from './components/Header'
-import UploadPage from './pages/UploadPage'
-import GlassesDetailPage from './pages/GlassesDetailPage'
-import TryOnResultPage from './pages/TryOnResultPage'
-import { useSession } from './contexts/SessionContext'
-import LoadingSpinner from './components/LoadingSpinner'
+
+// Pages
+import CatalogPage from './pages/CatalogPage'
+import DetailsPage from './pages/DetailsPage'
+import TryOnPage from './pages/TryOnPage'
+import ResultPage from './pages/ResultPage'
 
 function AppContent() {
-  const { currentPage, error } = useSession()
-
   return (
-    <div className="bg-light-bg flex flex-col h-full w-full overflow-hidden">
+    <div className="bg-bg-primary flex flex-col min-h-screen w-full">
       <Header />
       
-      <main className="flex-1 overflow-hidden min-h-0">
-        {/* Error Message - Full Width */}
-        {error && (
-          <div className="absolute top-20 left-0 right-0 mx-4 md:mx-8 z-50 p-4 md:p-6 bg-red-50 border border-red-200 rounded-premium text-red-700 shadow-sm-premium">
-            <p className="font-semibold">⚠️ Error</p>
-            <p className="text-sm mt-1">{error}</p>
-          </div>
-        )}
-
-        {/* Page Routing */}
-        <div className="w-full h-full overflow-hidden">
-          {currentPage === 1 && <UploadPage />}
-          {currentPage === 2 && <GlassesDetailPage />}
-          {currentPage === 3 && <TryOnResultPage />}
-        </div>
+      <main className="flex-1 overflow-auto">
+        <Routes>
+          {/* Catalog page - browse all glasses */}
+          <Route path="/glasses" element={<CatalogPage />} />
+          
+          {/* Details page - view single glasses with try-on button */}
+          <Route path="/glasses/:id" element={<DetailsPage />} />
+          
+          {/* Try-on page - upload photo and preview */}
+          <Route path="/try-on/:id" element={<TryOnPage />} />
+          
+          {/* Result page - before/after slider and download */}
+          <Route path="/result" element={<ResultPage />} />
+          
+          {/* Redirect to catalog */}
+          <Route path="/" element={<Navigate to="/glasses" replace />} />
+        </Routes>
       </main>
     </div>
   )
@@ -35,12 +37,13 @@ function AppContent() {
 
 function App() {
   return (
-    <SessionProvider>
-      <AppContent />
-    </SessionProvider>
+    <Router>
+      <AppProvider>
+        <AppContent />
+      </AppProvider>
+    </Router>
   )
 }
 
 export default App
-
 

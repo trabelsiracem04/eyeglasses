@@ -3,7 +3,7 @@
 Glasses metadata endpoints
 
 GET /api/glasses - List all available glasses styles
-GET /api/glasses/{glasses_id}/preview - Get preview image for glasses style
+GET /api/glasses/{glasses_id} - Get single glasses by ID
 """
 
 from fastapi import APIRouter, HTTPException
@@ -13,18 +13,19 @@ import base64
 
 router = APIRouter(prefix="/api/glasses", tags=["glasses"])
 
-# Load glasses metadata
-GLASSES_METADATA_PATH = Path(__file__).parent.parent.parent.parent / "data" / "eyeglasses" / "metadata" / "glasses.json"
-GLASSES_IMAGES_PATH = Path(__file__).parent.parent.parent.parent / "data" / "eyeglasses" / "images"
+# Load glasses metadata from new location
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+GLASSES_DATA_PATH = Path(__file__).resolve().parents[1] / "glasses_data.json"
+GLASSES_IMAGES_PATH = PROJECT_ROOT / "data" / "eyeglasses" / "images"
 
-def load_glasses_metadata():
-    """Load glasses metadata from JSON file"""
+def load_glasses_data():
+    """Load glasses data from JSON file"""
     try:
-        with open(GLASSES_METADATA_PATH, 'r') as f:
+        with open(GLASSES_DATA_PATH, 'r') as f:
             return json.load(f)
     except Exception as e:
-        print(f"Error loading glasses metadata: {e}")
-        return {}
+        print(f"Error loading glasses data: {e}")
+        return []
 
 def image_to_base64(image_path):
     """Convert image file to base64 data URL"""
@@ -40,43 +41,31 @@ def image_to_base64(image_path):
 @router.get("")
 async def get_all_glasses():
     """
-    List all available glasses styles with metadata and base64 images.
+    List all available glasses styles with full metadata and base64 images.
     
     Returns:
-        Dictionary with success status and glasses data
+        List of glasses objects with: id, name, price, category, description, features, image_url, width_ratio, y_offset
     """
     try:
-        metadata = load_glasses_metadata()
+        glasses_list = load_glasses_data()
         
-        if not metadata:
+        if not glasses_list:
             return {
                 "success": False,
-                "message": "No glasses metadata found",
+                "message": "No glasses data found",
                 "data": []
             }
         
-        # Format glasses data for frontend
-        glasses_list = []
-        for glasses_id, glasses_data in metadata.items():
-            # Get image filename
-            image_filename = glasses_data.get("file")
+        # Add base64 images to each glasses object
+        for glasses in glasses_list:
+            image_filename = glasses.get("file")
             image_path = GLASSES_IMAGES_PATH / image_filename if image_filename else None
             
             # Convert to base64
-            image_base64 = None
             if image_path and image_path.exists():
-                image_base64 = image_to_base64(str(image_path))
-            
-            glasses_list.append({
-                "id": glasses_id,
-                "name": glasses_data.get("name", glasses_id.replace("_", " ").title()),
-                "description": glasses_data.get("description", ""),
-                "price": glasses_data.get("price", ""),
-                "tags": glasses_data.get("tags", []),
-                "image_url": image_base64,  # Now returns base64 data URL
-                "width_ratio": glasses_data.get("width_ratio", 2.5),
-                "y_offset": glasses_data.get("y_offset", 0.0)
-            })
+                glasses["image_url"] = image_to_base64(str(image_path))
+            else:
+                glasses["image_url"] = None
         
         return {
             "success": True,
@@ -89,4 +78,47 @@ async def get_all_glasses():
             "success": False,
             "message": f"Error loading glasses: {str(e)}",
             "data": []
+        }
+
+@router.get("/{glasses_id}")
+async def get_glasses_by_id(glasses_id: str):
+    """
+    Get a single glasses by ID with full metadata and base64 image.
+    
+    Args:
+        glasses_id: The ID of the glasses to retrieve
+        
+    Returns:
+        Single glasses object or 404 error
+    """
+    try:
+        glasses_list = load_glasses_data()
+        
+        # Find the glasses by ID
+        glasses = next((g for g in glasses_list if g["id"] == glasses_id), None)
+        
+        if not glasses:
+            raise HTTPException(status_code=404, detail=f"Glasses '{glasses_id}' not found")
+        
+        # Add base64 image
+        image_filename = glasses.get("file")
+        image_path = GLASSES_IMAGES_PATH / image_filename if image_filename else None
+        
+        if image_path and image_path.exists():
+            glasses["image_url"] = image_to_base64(str(image_path))
+        else:
+            glasses["image_url"] = None
+        
+        return {
+            "success": True,
+            "data": glasses
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        return {
+            "success": False,
+            "message": f"Error loading glasses: {str(e)}",
+            "data": None
         }
